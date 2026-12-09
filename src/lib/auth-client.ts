@@ -1,0 +1,88 @@
+"use client";
+
+import {
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  updateProfile,
+  type User,
+} from "firebase/auth";
+import { auth } from "./firebase";
+
+function requireAuth() {
+  if (!auth) throw new Error("Firebase Authentication is not configured. Add the public Firebase environment values first.");
+  return auth;
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  const credential = await signInWithEmailAndPassword(requireAuth(), email.trim(), password);
+  return credential.user;
+}
+
+export async function createEmailAccount(email: string, password: string, displayName: string) {
+  const credential = await createUserWithEmailAndPassword(requireAuth(), email.trim(), password);
+  await updateProfile(credential.user, { displayName: displayName.trim() });
+  await sendEmailVerification(credential.user);
+  return credential.user;
+}
+
+export async function signInWithGoogle() {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  const credential = await signInWithPopup(requireAuth(), provider);
+  return credential.user;
+}
+
+export async function sendPasswordReset(email: string) {
+  await sendPasswordResetEmail(requireAuth(), email.trim());
+}
+
+export async function resendEmailVerification(user: User) {
+  await sendEmailVerification(user);
+}
+
+
+export async function establishZimmedarSession(user: User) {
+  const response = await fetch("/api/zimmedar/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idToken: await user.getIdToken(true) }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "Server-side Zimmedar verification failed.");
+  return result.profile as { uid: string; displayName: string; mosqueId: string; status: string; role: string };
+}
+
+export async function clearZimmedarSession() {
+  await fetch("/api/zimmedar/session", { method: "DELETE" }).catch(() => undefined);
+}
+
+export async function clearAdminSession() {
+  await fetch("/api/admin/session", { method: "DELETE" }).catch(() => undefined);
+}
+
+export function authErrorMessage(cause: unknown, fallback = "Authentication failed. Please try again.") {
+  const code = typeof cause === "object" && cause && "code" in cause ? String(cause.code) : "";
+  const messages: Record<string, string> = {
+    "auth/invalid-credential": "The email or password is incorrect.",
+    "auth/wrong-password": "The email or password is incorrect.",
+    "auth/user-not-found": "The email or password is incorrect.",
+    "auth/invalid-email": "Enter a valid email address.",
+    "auth/email-already-in-use": "An account already exists for this email. Sign in instead.",
+    "auth/weak-password": "Choose a stronger password with at least 8 characters.",
+    "auth/user-disabled": "This account has been disabled. Contact the Super Admin.",
+    "auth/too-many-requests": "Too many attempts. Wait a while and try again.",
+    "auth/network-request-failed": "Network error. Check your connection and try again.",
+    "auth/popup-closed-by-user": "Google sign-in was closed before completion.",
+    "auth/popup-blocked": "Your browser blocked the Google sign-in popup. Allow popups and try again.",
+    "auth/cancelled-popup-request": "Google sign-in was cancelled.",
+    "auth/account-exists-with-different-credential": "This email already uses a different sign-in method. Sign in with email and password.",
+    "auth/operation-not-allowed": "This sign-in provider is not enabled in Firebase Authentication.",
+    "auth/unauthorized-domain": "This website domain is not authorised in Firebase Authentication.",
+  };
+  if (messages[code]) return messages[code];
+  return cause instanceof Error && cause.message ? cause.message : fallback;
+}

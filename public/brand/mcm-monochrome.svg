@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Masjid Connect monochrome symbol</title>
+  <desc id="desc">One-colour mosque, crescent and connectivity symbol.</desc>
+  <g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M93 416V256c0-73 47-129 112-169 29 34 64 74 85 122 12 29 19 61 19 95v112"/>
+    <path d="M155 416V270c0-52 30-94 72-125 22 27 42 55 58 87 9 19 14 39 15 62v122"/>
+    <path d="M59 416h394"/>
+  </g>
+  <path d="M282 142c-7 7-11 17-11 28 0 22 18 40 40 40 11 0 22-5 29-13-5 32-33 56-65 56-37 0-66-30-66-66 0-31 21-57 50-65-1 7-3 12-2 20 2-6 12-12 25-14Z" fill="currentColor"/>
+  <circle cx="93" cy="416" r="13" fill="currentColor"/><circle cx="419" cy="416" r="13" fill="currentColor"/>
+</svg>

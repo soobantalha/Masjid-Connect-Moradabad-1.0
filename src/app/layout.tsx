@@ -1,0 +1,52 @@
+import type { Metadata, Viewport } from "next";
+import { PreferencesProvider } from "@/lib/preferences";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/site-footer";
+import { ServiceWorkerRegistration } from "@/components/service-worker";
+import { VisitorAnalytics } from "@/components/visitor-analytics";
+import { ConsentBanner } from "@/components/consent-banner";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+  title: { default: "Masjid Connect Moradabad", template: "%s · Masjid Connect" },
+  description: "Verified mosque information, Azaan and Jamaat timings, announcements and community events across Moradabad.",
+  applicationName: "Masjid Connect",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: [{ url: "/brand/mcm-icon.svg", type: "image/svg+xml" }, { url: "/brand/mcm-icon-192.png", sizes: "192x192" }],
+    apple: "/brand/mcm-icon-180.png",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_IN",
+    title: "Masjid Connect Moradabad",
+    description: "Connecting Mosques. Connecting Communities.",
+    images: [{ url: "/brand/mcm-social.png", width: 1200, height: 630 }],
+  },
+  other: { "apple-mobile-web-app-capable": "yes", "apple-mobile-web-app-status-bar-style": "black-translucent" },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#F7F5EF" }, { media: "(prefers-color-scheme: dark)", color: "#0C2923" }],
+};
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body>
+        <PreferencesProvider>
+          <a href="#main-content" className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-full bg-emerald-950 px-5 py-3 text-sm text-white focus:translate-y-0">Skip to content</a>
+          <SiteHeader />
+          <main id="main-content">{children}</main>
+          <SiteFooter />
+          <ServiceWorkerRegistration />
+          <VisitorAnalytics />
+          <ConsentBanner />
+        </PreferencesProvider>
+      </body>
+    </html>
+  );
+}

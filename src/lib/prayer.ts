@@ -1,0 +1,121 @@
+import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from "adhan";
+import { CITY, getDemoSchedule } from "./data";
+import type { DailyPrayers, PrayerName } from "./types";
+
+export const PRAYER_ORDER: PrayerName[] = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"];
+
+export function formatPrayerTime(date: Date, locale = "en-IN") {
+  return new Intl.DateTimeFormat(locale, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: CITY.timezone,
+  }).format(date);
+}
+
+export function formatClock24(date: Date) {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: CITY.timezone,
+  }).formatToParts(date);
+  const hour = parts.find((part) => part.type === "hour")?.value ?? "00";
+  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
+  return `${hour}:${minute}`;
+}
+
+export function calculateMoradabadPrayers(date = new Date(), latitude = CITY.latitude, longitude = CITY.longitude): DailyPrayers {
+  const params = CalculationMethod.Karachi();
+  params.madhab = Madhab.Hanafi;
+  params.fajrAngle = 18;
+  params.ishaAngle = 18;
+  const times = new PrayerTimes(new Coordinates(latitude, longitude), date, params);
+  return {
+    fajr: { azaan: formatClock24(times.fajr) },
+    sunrise: { azaan: formatClock24(times.sunrise) },
+    dhuhr: { azaan: formatClock24(times.dhuhr) },
+    asr: { azaan: formatClock24(times.asr) },
+    maghrib: { azaan: formatClock24(times.maghrib) },
+    isha: { azaan: formatClock24(times.isha) },
+  };
+}
+
+export function getScheduleForMosque(mosqueId: string) {
+  const stored = getDemoSchedule(mosqueId);
+  if (stored) return stored;
+  return {
+    mosqueId,
+    date: new Date().toISOString().slice(0, 10),
+    timings: calculateMoradabadPrayers(),
+    source: "calculated-estimate" as const,
+  };
+}
+
+export function dateKeyInMoradabad(date = new Date()) {
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: CITY.timezone,
+  }).format(date);
+}
+
+export function prayerDateForClock(clock: string, from = new Date()) {
+  const [hours, minutes] = clock.split(":").map(Number);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    timeZone: CITY.timezone,
+  }).formatToParts(from);
+  const year = Number(parts.find((p) => p.type === "year")?.value);
+  const month = Number(parts.find((p) => p.type === "month")?.value) - 1;
+  const day = Number(parts.find((p) => p.type === "day")?.value);
+  // Asia/Kolkata has a fixed +05:30 offset, so this UTC instant represents the intended local wall time.
+  return new Date(Date.UTC(year, month, day, hours - 5, minutes - 30));
+}
+
+export interface NextPrayer { name: PrayerName; at: Date; isJamaat: boolean }
+
+export function getNextPrayer(timings: DailyPrayers, from = new Date()): NextPrayer {
+  const candidates: NextPrayer[] = [];
+  for (const name of PRAYER_ORDER) {
+    const azaanAt = prayerDateForClock(timings[name].azaan, from);
+    if (azaanAt > from) candidates.push({ name, at: azaanAt, isJamaat: false });
+    const jamaat = timings[name].jamaat;
+    if (jamaat) {
+      const jamaatAt = prayerDateForClock(jamaat, from);
+      if (jamaatAt > from) candidates.push({ name, at: jamaatAt, isJamaat: true });
+    }
+  }
+  if (candidates.length) return candidates.sort((a, b) => a.at.getTime() - b.at.getTime())[0];
+  const tomorrow = new Date(from.getTime() + 24 * 60 * 60 * 1000);
+  return { name: "fajr", at: prayerDateForClock(timings.fajr.azaan, tomorrow), isJamaat: false };
+}
+
+export function formatCountdown(ms: number) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  return [hours, minutes, seconds].map((part) => String(part).padStart(2, "0")).join(":");
+}
+
+export function getHijriDate(date = new Date(), locale = "en") {
+  const language = locale === "ur" ? "ur-PK" : locale === "hi" ? "hi-IN" : "en-IN";
+  return new Intl.DateTimeFormat(`${language}-u-ca-islamic`, {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: CITY.timezone,
+  }).format(date);
+}
+
+export function displayClock(clock?: string) {
+  if (!clock) return "—";
+  const [hours, minutes] = clock.split(":").map(Number);
+  const suffix = hours >= 12 ? "PM" : "AM";
+  const h = hours % 12 || 12;
+  return `${h}:${String(minutes).padStart(2, "0")} ${suffix}`;
+}

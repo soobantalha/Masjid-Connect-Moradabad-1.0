@@ -1,0 +1,131 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSuperAdmin() { return signedIn() && request.auth.token.email_verified == true && request.auth.token.role == 'superAdmin'; }
+    function isZimmedar() { return signedIn() && request.auth.token.email_verified == true && request.auth.token.role == 'zimmedar' && request.auth.token.mosqueId is string; }
+    function ownsMosque(mosqueId) { return isZimmedar() && request.auth.token.mosqueId == mosqueId; }
+    function validClock(value) { return value is string && value.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'); }
+    function validPrayerMap(timings) {
+      return timings is map
+        && timings.keys().hasOnly(['fajr','sunrise','dhuhr','asr','maghrib','isha'])
+        && validClock(timings.fajr.azaan)
+        && validClock(timings.sunrise.azaan)
+        && validClock(timings.dhuhr.azaan)
+        && validClock(timings.asr.azaan)
+        && validClock(timings.maghrib.azaan)
+        && validClock(timings.isha.azaan);
+    }
+
+    // Public mosque directory. Unverified and inactive records are admin/owner only.
+    match /mosques/{mosqueId} {
+      allow get, list: if (resource.data.active == true && resource.data.verified == true) || isSuperAdmin() || ownsMosque(mosqueId);
+      allow create, update, delete: if false; // Cloud Functions only
+    }
+
+    // Prayer schedules contain public information only. All writes use audited callables.
+    match /prayer_times/{scheduleId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /prayer_update_logs/{logId} {
+      allow read: if isSuperAdmin() || (isZimmedar() && resource.data.mosqueId == request.auth.token.mosqueId);
+      allow write: if false;
+    }
+
+    match /mosque_events/{eventId} {
+      allow read: if resource.data.status == 'published' || isSuperAdmin() || (isZimmedar() && resource.data.mosqueId == request.auth.token.mosqueId);
+      allow write: if false;
+    }
+    match /global_events/{eventId} {
+      allow read: if resource.data.status == 'published' || isSuperAdmin();
+      allow write: if false;
+    }
+    match /announcements/{announcementId} {
+      allow read: if resource.data.status == 'published' || isSuperAdmin() || (isZimmedar() && resource.data.mosqueId == request.auth.token.mosqueId);
+      allow write: if false;
+    }
+
+    // One request per authenticated email/Google account. The signed-in email must
+    // be verified and match the Firebase Auth token; OTP/phone claims are not used.
+    match /zimmedar_requests/{requestId} {
+      allow get: if isSuperAdmin() || (signedIn() && requestId == request.auth.uid);
+      allow list: if isSuperAdmin();
+      allow create: if signedIn()
+        && requestId == request.auth.uid
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.emailVerified == true
+        && request.auth.token.email_verified == true
+        && request.resource.data.email is string
+        && request.resource.data.email.size() <= 254
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.authProvider in ['password', 'google.com']
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() >= 3
+        && request.resource.data.fullName.size() <= 120
+        && request.resource.data.mobilePrivate is string
+        && request.resource.data.mobilePrivate.size() >= 10
+        && request.resource.data.mobilePrivate.size() <= 20
+        && request.resource.data.mosqueName is string
+        && request.resource.data.mosqueName.size() >= 3
+        && request.resource.data.mosqueAddress is string
+        && request.resource.data.mosqueAddress.size() >= 10
+        && request.resource.data.keys().hasOnly(['ownerUid','fullName','email','emailVerified','authProvider','mobilePrivate','mosqueName','mosqueAddress','locality','city','state','position','mosqueOfficialPhone','status','createdAt','updatedAt']);
+      allow update, delete: if false;
+    }
+
+    // Private user records include email and mobile numbers. Clients can create
+    // only their own pending Zimmedar record; role elevation and updates are denied.
+    match /users/{userId} {
+      allow get: if isSuperAdmin() || (signedIn() && request.auth.uid == userId);
+      allow list: if isSuperAdmin();
+      allow create: if signedIn()
+        && userId == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.role == 'zimmedar'
+        && request.resource.data.emailVerified == true
+        && request.auth.token.email_verified == true
+        && request.resource.data.email is string
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 3
+        && request.resource.data.displayName.size() <= 120
+        && request.resource.data.mobilePrivate is string
+        && request.resource.data.mobilePrivate.size() >= 10
+        && request.resource.data.mobilePrivate.size() <= 20
+        && request.resource.data.keys().hasOnly(['displayName','email','emailVerified','authProvider','mobilePrivate','role','status','createdAt']);
+      allow update, delete: if false;
+    }
+
+    match /login_history/{entryId} {
+      allow read: if isSuperAdmin() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['userId','method','platform','createdAt']);
+      allow update, delete: if false;
+    }
+
+    // Safe public runtime configuration only. Private integration settings are never public.
+    match /admin_settings/public {
+      allow get: if true;
+      allow write: if false;
+    }
+    match /admin_settings/{document=**} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    match /verification_history/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /audit_logs/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /notification_logs/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /visitor_analytics/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /visitor_tokens/{entryId} { allow read, write: if false; }
+    match /user_devices/{entryId} { allow read, write: if false; }
+    match /sheets_sync_logs/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /integration_settings/{entryId} { allow read, write: if false; }
+    match /mosque_sheets/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+    match /sheets_sync_queue/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}
