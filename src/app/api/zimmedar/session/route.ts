@@ -1,52 +1,43 @@
-import { NextResponse } from "next/server";
-import { getFirebaseAdminAuth, getFirebaseAdminDb, ZIMMEDAR_SESSION_COOKIE, ZIMMEDAR_SESSION_DURATION_MS } from "@/lib/firebase-admin";
+import {
+  getFirebaseAdminAuth,
+  getFirebaseAdminDb,
+  ZIMMEDAR_SESSION_COOKIE,
+  ZIMMEDAR_SESSION_DURATION_MS,
+} from "@/lib/firebase-admin";
+import { isTrustedMutation, jsonResponse, readJsonBody, sessionCookieOptions } from "@/lib/http";
+import { sessionRequestSchema } from "@/lib/schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function sessionCookieOptions(maxAge: number) {
-  return {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge,
-  };
-}
-
 export async function GET() {
-  return NextResponse.json(
-    { configured: Boolean(getFirebaseAdminAuth() && getFirebaseAdminDb()) },
-    { headers: { "Cache-Control": "no-store" } },
-  );
+  return jsonResponse({
+    configured: Boolean(getFirebaseAdminAuth() && getFirebaseAdminDb()),
+  });
 }
 
 /**
  * Creates a Zimmedar browser session only after the server has verified the
- * Firebase identity, custom claims and the current private user record.
- * Pending, rejected, suspended, revoked and cross-mosque accounts are denied.
+ * Firebase identity, custom claims and current private user record.
  */
 export async function POST(request: Request) {
+  if (!isTrustedMutation(request)) {
+    return jsonResponse({ error: "Cross-origin session requests are not allowed." }, { status: 403 });
+  }
   const auth = getFirebaseAdminAuth();
   const db = getFirebaseAdminDb();
   if (!auth || !db) {
-    return NextResponse.json(
-      { error: "Server-side Zimmedar verification is not configured. Add FIREBASE_SERVICE_ACCOUNT_JSON to the server environment." },
+    return jsonResponse(
+      { error: "Server-side Zimmedar verification is not configured." },
       { status: 503 },
     );
   }
 
-  let idToken = "";
-  try {
-    const body = await request.json();
-    idToken = typeof body?.idToken === "string" ? body.idToken : "";
-  } catch {
-    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  }
-  if (!idToken) return NextResponse.json({ error: "A Firebase ID token is required." }, { status: 400 });
+  const body = await readJsonBody(request, sessionRequestSchema);
+  if (!body.success) return body.response;
 
   try {
-    const decoded = await auth.verifyIdToken(idToken, true);
+    const decoded = await auth.verifyIdToken(body.data.idToken, true);
     const user = await auth.getUser(decoded.uid);
     const profileSnap = await db.collection("users").doc(user.uid).get();
     const profile = profileSnap.data();
@@ -64,35 +55,41 @@ export async function POST(request: Request) {
       profile?.emailVerified !== true ||
       profile?.mosqueId !== mosqueId
     ) {
-      return NextResponse.json(
+      return jsonResponse(
         { error: "This account does not have approved, active Zimmedar access." },
         { status: 403 },
       );
     }
 
-    const sessionCookie = await auth.createSessionCookie(idToken, { expiresIn: ZIMMEDAR_SESSION_DURATION_MS });
-    const response = NextResponse.json(
-      {
-        success: true,
-        profile: {
-          uid: user.uid,
-          displayName: profile.displayName || user.displayName || "Zimmedar",
-          mosqueId,
-          status: "active",
-          role: "zimmedar",
-        },
+    const sessionCookie = await auth.createSessionCookie(body.data.idToken, {
+      expiresIn: ZIMMEDAR_SESSION_DURATION_MS,
+    });
+    const response = jsonResponse({
+      success: true,
+      profile: {
+        uid: user.uid,
+        displayName: profile.displayName || user.displayName || "Zimmedar",
+        mosqueId,
+        status: "active",
+        role: "zimmedar",
       },
-      { headers: { "Cache-Control": "no-store" } },
+    });
+    response.cookies.set(
+      ZIMMEDAR_SESSION_COOKIE,
+      sessionCookie,
+      sessionCookieOptions(ZIMMEDAR_SESSION_DURATION_MS / 1000),
     );
-    response.cookies.set(ZIMMEDAR_SESSION_COOKIE, sessionCookie, sessionCookieOptions(ZIMMEDAR_SESSION_DURATION_MS / 1000));
     return response;
   } catch {
-    return NextResponse.json({ error: "The Zimmedar session could not be verified." }, { status: 401 });
+    return jsonResponse(
+      { error: "The Zimmedar session could not be verified." },
+      { status: 401 },
+    );
   }
 }
 
 export async function DELETE() {
-  const response = NextResponse.json({ success: true }, { headers: { "Cache-Control": "no-store" } });
+  const response = jsonResponse({ success: true });
   response.cookies.set(ZIMMEDAR_SESSION_COOKIE, "", sessionCookieOptions(0));
   return response;
 }

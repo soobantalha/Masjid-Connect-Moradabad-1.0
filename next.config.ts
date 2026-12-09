@@ -1,16 +1,22 @@
 import type { NextConfig } from "next";
 
-const allowEmbeddedPreview = process.env.ALLOW_EMBEDDED_PREVIEW === "true" || process.env.NODE_ENV !== "production";
+const isProduction = process.env.NODE_ENV === "production";
+const allowEmbeddedPreview =
+  process.env.ALLOW_EMBEDDED_PREVIEW === "true" || !isProduction;
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
-  // Arena's development preview is embedded from a different origin. Production
-  // builds keep SAMEORIGIN unless ALLOW_EMBEDDED_PREVIEW is explicitly enabled.
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  { key: "Permissions-Policy", value: "geolocation=(self), notifications=(self)" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+  { key: "X-DNS-Prefetch-Control", value: "off" },
+  ...(isProduction
+    ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" }]
+    : []),
+  // Arena's development preview is embedded from a different origin.
   ...(allowEmbeddedPreview
     ? [{ key: "Content-Security-Policy", value: "frame-ancestors *" }]
     : [{ key: "X-Frame-Options", value: "SAMEORIGIN" }]),
-  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "geolocation=(self), notifications=(self)" },
 ];
 
 const nextConfig: NextConfig = {
@@ -18,7 +24,24 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   serverExternalPackages: ["firebase-admin"],
   async headers() {
-    return [{ source: "/(.*)", headers: securityHeaders }];
+    return [
+      { source: "/(.*)", headers: securityHeaders },
+      {
+        source: "/api/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ],
+      },
+      {
+        source: "/admin/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
+        source: "/zimmedar/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+    ];
   },
 };
 

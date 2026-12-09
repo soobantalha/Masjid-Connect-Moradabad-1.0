@@ -36,6 +36,8 @@ Next.js visitor / Zimmedar / Super Admin
 - Public reads contain only public fields. Private Zimmedar contact records are restricted.
 - Roles are server-issued custom claims. A frontend role field is never trusted.
 - V1.0 has no mobile app, QR system, Firebase Storage, or document/image uploads.
+- Runtime Zod validation guards public records and privileged session payloads; APIs reject oversized, malformed and cross-origin requests.
+- SEO includes canonical mosque metadata, JSON-LD, `sitemap.xml` and `robots.txt`; private portals are `noindex`.
 - Azaan calculations use Adhan (Karachi, Hanafi Asr, 18°/18°). Mosque Jamaat times are separate and manually published.
 
 ## Quick start — website
@@ -83,7 +85,7 @@ When Firebase is configured, `/admin` is protected by a server-verified HttpOnly
 
 ## Testing status
 
-- Web unit tests: **20 passing** across 3 test files.
+- Web unit tests: **27 passing** across 4 test files, including runtime payload, origin, cookie and date-validation tests.
 - Next.js production build: **passes**.
 - Cloud Functions TypeScript check: **passes**.
 - Live email/Google authentication, password reset, FCM delivery, Sheets sync, AdSense, Firebase rules deployment and Vercel production deployment: **require credentials and must be tested in the target projects**.

@@ -27,7 +27,7 @@ export async function requireActiveZimmedarAccount(actor: Actor) {
     throw new HttpsError("permission-denied", "This Zimmedar account is not active. Contact the Super Admin.");
   }
 }
-  export function requireZimmedar(request: CallableRequest): Actor {
+export function requireZimmedar(request: CallableRequest): Actor {
   const mosqueId = request.auth?.token.mosqueId;
   if (!request.auth || request.auth.token.email_verified !== true || request.auth.token.role !== "zimmedar" || typeof mosqueId !== "string") {
     throw new HttpsError("permission-denied", "An active, verified Zimmedar account is required.");
@@ -94,8 +94,14 @@ export async function sendTopicNotification(input: { title: string; body: string
     topic: input.topic,
     notification: { title: input.title, body: input.body },
     data: { url: input.url ?? "/", priority: input.priority ?? "normal", tag: input.tag ?? "" },
-    android: { priority: input.priority === "emergency" ? "high" : "normal", notification: { channelId: input.priority === "emergency" ? "mcm_emergency" : "mcm_general" } },
-    webpush: { fcmOptions: { link: input.url ?? "/" }, notification: { icon: "/brand/mcm-icon-192.png" } },
+    webpush: {
+      fcmOptions: { link: input.url ?? "/" },
+      notification: {
+        icon: "/brand/mcm-icon-192.png",
+        badge: "/brand/mcm-icon-192.png",
+        tag: input.tag ?? "mcm-notification",
+      },
+    },
   });
 }
 
@@ -118,5 +124,12 @@ export async function notifyZimmedarDevices(uid: string, title: string, body: st
 }
 
 export function currentMoradabadDate() {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
 }

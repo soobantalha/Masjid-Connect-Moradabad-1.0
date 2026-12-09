@@ -84,5 +84,7 @@ export function authErrorMessage(cause: unknown, fallback = "Authentication fail
     "auth/unauthorized-domain": "This website domain is not authorised in Firebase Authentication.",
   };
   if (messages[code]) return messages[code];
-  return cause instanceof Error && cause.message ? cause.message : fallback;
+  // Unknown provider errors can contain implementation details. Keep the UI
+  // safe and actionable instead of reflecting raw SDK messages to users.
+  return fallback;
 }

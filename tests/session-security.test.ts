@@ -58,34 +58,34 @@ describe("server-side session security", () => {
 
   it("fails closed when the Admin SDK is not configured", async () => {
     mocks.adminConfigured = false;
-    const response = await adminSessionPOST(request({ idToken: "token" }));
+    const response = await adminSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(503);
     expect(mocks.verifyIdToken).not.toHaveBeenCalled();
   });
 
   it("rejects a forged or expired ID token", async () => {
     mocks.verifyIdToken.mockRejectedValue(new Error("invalid token"));
-    const response = await adminSessionPOST(request({ idToken: "forged" }));
+    const response = await adminSessionPOST(request({ idToken: "forged-id-token-1234567890" }));
     expect(response.status).toBe(401);
     expect(mocks.createSessionCookie).not.toHaveBeenCalled();
   });
 
   it("denies a verified non-admin account", async () => {
     mocks.getUser.mockResolvedValue({ uid: "u1", disabled: false, emailVerified: true, customClaims: { role: "zimmedar", mosqueId: "mcm-mbd-test" } });
-    const response = await adminSessionPOST(request({ idToken: "token" }));
+    const response = await adminSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(403);
     expect(mocks.createSessionCookie).not.toHaveBeenCalled();
   });
 
   it("denies a Super Admin claim when the email is not verified", async () => {
     mocks.getUser.mockResolvedValue({ uid: "u1", disabled: false, emailVerified: false, customClaims: { role: "superAdmin" } });
-    const response = await adminSessionPOST(request({ idToken: "token" }));
+    const response = await adminSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(403);
   });
 
   it("issues an HttpOnly admin cookie only for a verified Super Admin", async () => {
     mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
-    const response = await adminSessionPOST(request({ idToken: "token" }));
+    const response = await adminSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(200);
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("mcm_admin_session=signed-session-cookie");
@@ -96,7 +96,7 @@ describe("server-side session security", () => {
   it("denies a pending Zimmedar even when a custom claim exists", async () => {
     mocks.getUser.mockResolvedValue({ uid: "u1", disabled: false, emailVerified: true, customClaims: { role: "zimmedar", mosqueId: "mcm-mbd-test" } });
     mocks.userGet.mockResolvedValue({ exists: true, data: () => ({ ...approvedProfile, status: "pending" }) });
-    const response = await zimmedarSessionPOST(request({ idToken: "token" }));
+    const response = await zimmedarSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(403);
     expect(mocks.createSessionCookie).not.toHaveBeenCalled();
   });
@@ -104,14 +104,14 @@ describe("server-side session security", () => {
   it("denies an active account whose claim and private mosque record differ", async () => {
     mocks.getUser.mockResolvedValue({ uid: "u1", disabled: false, emailVerified: true, customClaims: { role: "zimmedar", mosqueId: "mcm-mbd-other" } });
     mocks.userGet.mockResolvedValue({ exists: true, data: () => approvedProfile });
-    const response = await zimmedarSessionPOST(request({ idToken: "token" }));
+    const response = await zimmedarSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(403);
   });
 
   it("issues a Zimmedar session only after identity, claims and active database approval all match", async () => {
     mocks.getUser.mockResolvedValue({ uid: "u1", disabled: false, emailVerified: true, customClaims: { role: "zimmedar", mosqueId: "mcm-mbd-test" } });
     mocks.userGet.mockResolvedValue({ exists: true, data: () => approvedProfile });
-    const response = await zimmedarSessionPOST(request({ idToken: "token" }));
+    const response = await zimmedarSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true, profile: { mosqueId: "mcm-mbd-test", status: "active" } });
     const cookie = response.headers.get("set-cookie") ?? "";

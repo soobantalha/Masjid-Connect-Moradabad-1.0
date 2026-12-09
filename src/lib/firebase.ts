@@ -6,7 +6,7 @@ import { getFirestore, type Firestore } from "firebase/firestore";
 import { getFunctions, type Functions } from "firebase/functions";
 import { getMessaging, isSupported, type Messaging } from "firebase/messaging";
 
-import { publicFirebaseConfig, isFirebaseConfigured, isDemoMode } from "./env";
+import { publicFirebaseConfig, isFirebaseConfigured, isDemoMode, vapidKey } from "./env";
 
 const firebaseConfig = publicFirebaseConfig;
 
@@ -31,4 +31,4 @@ export async function getWebMessaging(): Promise<Messaging | null> {
   return getMessaging(app);
 }
 
-export const VAPID_KEY = process.env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;
+export const VAPID_KEY = vapidKey;

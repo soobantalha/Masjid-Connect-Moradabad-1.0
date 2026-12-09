@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { PreferencesProvider } from "@/lib/preferences";
+import { siteUrl } from "@/lib/env";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { ServiceWorkerRegistration } from "@/components/service-worker";
@@ -8,7 +9,7 @@ import { ConsentBanner } from "@/components/consent-banner";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+  metadataBase: siteUrl,
   title: { default: "Masjid Connect Moradabad", template: "%s · Masjid Connect" },
   description: "Verified mosque information, Azaan and Jamaat timings, announcements and community events across Moradabad.",
   applicationName: "Masjid Connect",
@@ -20,10 +21,18 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_IN",
+    siteName: "Masjid Connect Moradabad",
     title: "Masjid Connect Moradabad",
     description: "Connecting Mosques. Connecting Communities.",
-    images: [{ url: "/brand/mcm-social.png", width: 1200, height: 630 }],
+    images: [{ url: "/brand/mcm-social.png", width: 1200, height: 630, alt: "Masjid Connect Moradabad" }],
   },
+  twitter: {
+    card: "summary_large_image",
+    title: "Masjid Connect Moradabad",
+    description: "Verified mosque information, prayer timings, announcements and community events.",
+    images: ["/brand/mcm-social.png"],
+  },
+  robots: { index: true, follow: true },
   other: { "apple-mobile-web-app-capable": "yes", "apple-mobile-web-app-status-bar-style": "black-translucent" },
 };
 

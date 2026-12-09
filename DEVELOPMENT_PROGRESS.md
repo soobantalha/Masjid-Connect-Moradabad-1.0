@@ -45,14 +45,24 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Validation evidence
 
-- `npm test`: **20/20 passed** across 3 test files.
+- `npm test`: **27/27 passed** across 4 test files.
 - `npx tsc --noEmit`: **passed**.
-- `npm run build`: **passed** after the web-only/no-QR refactor and route-group fix; `/admin`, `/admin/login`, `/api/admin/session` and `/api/zimmedar/session` are present, and no `(dashboard)` route is emitted.
+- `npm run build`: **passed** after the advanced hardening pass; 27 static pages plus dynamic admin, Zimmedar and session routes, sitemap and robots were emitted, with no `(dashboard)` route.
 - `npm --prefix functions run lint`: **passed**.
 - `npm --prefix functions run build`: **passed**.
 - Firestore Emulator authorization suite from the authentication revision: **25/25 passed**. Re-run is required after removing the QR collection rules.
 - Callable authorization checks from the authentication revision: **8/8 passed**.
 - HTTP/UI boundary checks: **passed** for email/Google/password-reset UI, absence of OTP UI, fail-closed `/admin` and `/zimmedar/dashboard`, forged cookie/token denial and clearly labelled demo mode.
+
+## Advanced engineering pass
+
+- Centralized environment, public-record and session-payload validation with Zod.
+- Hardened session APIs with content-type, body-size, same-origin and strict-schema checks.
+- Added secure HttpOnly cookie options, safer Admin credential parsing and non-leaking auth errors.
+- Added timeout-bounded Firestore REST reads, malformed-document rejection, active/verified filtering, expired-announcement filtering and upcoming-event filtering.
+- Fixed calculated schedule fallback to use the requested Moradabad date rather than UTC/server date.
+- Added HSTS/COOP/nosniff/private-route indexing controls, sitemap, robots, canonical metadata, mosque JSON-LD and route loading/error/not-found states.
+- Removed the remaining Android FCM payload from web-only Cloud Functions.
 
 ## Known issues / recent fixes
 
@@ -64,7 +74,7 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Next execution step
 
-1. Review and commit the web-only/no-QR and Vercel tracing fixes on the existing `master` branch.
+1. Review and commit the web-only/no-QR, Vercel tracing and advanced hardening changes on the existing `master` branch.
 2. Create/push the private GitHub repository and import it into Vercel.
 3. Add the public Firebase values and server-only Admin service-account variables to Vercel, then redeploy.
 4. Deploy Firestore rules/indexes and Cloud Functions.

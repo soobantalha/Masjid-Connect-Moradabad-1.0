@@ -4,14 +4,25 @@
 
 | Check | Result |
 |---|---|
-| `npm test` | 20 tests passed: prayer/product, email/Google/password-reset helpers, 9 server-session security tests |
+| `npm test` | 27 tests passed: prayer/product, auth helpers, 9 server-session security tests and 7 validation/security tests |
 | `npx tsc --noEmit` | Passed after the web-only/no-QR refactor |
-| `npm run build` | Production build passed; `/admin`, `/admin/login`, `/api/admin/session` and `/api/zimmedar/session` emitted; no stale `(dashboard)` route |
+| `npm run build` | Production build passed with 27 static pages, sitemap, robots, canonical mosque metadata and no stale `(dashboard)` route |
 | `functions` TypeScript/build | Passed; imports narrowed to Sheets/Drive modules to avoid loading the full Google API type graph |
 | Brand SVG → PNG | Passed |
 | Firestore Emulator rules | 25/25 checks passed in the authentication revision. Re-run after final QR rule removal |
 | Callable authorization unit checks | 8/8 role/approval checks passed |
 | HTTP/UI boundary checks | Email/Google/reset UI present; no OTP UI; `/admin` and protected Zimmedar routes fail closed without server verification; forged cookies/tokens rejected |
+
+## Advanced engineering checks
+
+- [x] Zod validates session payloads, Firestore public documents and environment values.
+- [x] Session APIs reject malformed JSON, non-JSON content, oversized bodies and browser cross-origin writes.
+- [x] Production responses include HSTS, COOP, `nosniff`, referrer, permissions and private-route indexing controls.
+- [x] Public mosque reads reject malformed records instead of rendering unsafe/incomplete data.
+- [x] Calculated fallback schedules use the requested Moradabad date, not the server's UTC date.
+- [x] Past events and expired announcements are excluded from visitor surfaces.
+- [x] `sitemap.xml`, `robots.txt`, canonical URLs, OpenGraph/Twitter metadata and mosque JSON-LD are generated.
+- [x] Route-level loading, error and not-found states are present.
 
 ## Scope assertions
 

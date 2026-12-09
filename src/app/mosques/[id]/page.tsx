@@ -12,13 +12,27 @@ import { MonthlyTimetable } from "@/components/monthly-timetable";
 import { TimetableCache } from "@/components/offline-cache";
 import { PrivacyNote, SectionHeading } from "@/components/notices";
 import { AdSlot } from "@/components/ad-slot";
+import { JsonLd } from "@/components/json-ld";
+import { siteUrl } from "@/lib/env";
 
 export async function generateStaticParams() { const mosques = await getMosques(); return mosques.map((mosque) => ({ id: mosque.id })); }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const mosque = await getMosque(id);
-  return { title: mosque?.name ?? "Mosque", description: mosque ? `Prayer and Jamaat timings, address and announcements for ${mosque.name}, ${mosque.locality}, Moradabad.` : "Mosque profile" };
+  if (!mosque) return { title: "Mosque not found", robots: { index: false, follow: false } };
+  const description = `Prayer and Jamaat timings, address and announcements for ${mosque.name}, ${mosque.locality}, Moradabad.`;
+  return {
+    title: mosque.name,
+    description,
+    alternates: { canonical: `/mosques/${mosque.id}` },
+    openGraph: {
+      type: "website",
+      title: mosque.name,
+      description,
+      url: `/mosques/${mosque.id}`,
+    },
+  };
 }
 
 export default async function MosqueDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -27,7 +41,28 @@ export default async function MosqueDetailPage({ params }: { params: Promise<{ i
   if (!mosque) notFound();
   const updated = schedule.updatedAt ? new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" }).format(new Date(schedule.updatedAt)) : "Recently";
 
+  const mosqueJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Mosque",
+    name: mosque.name,
+    description: `Verified mosque profile for ${mosque.name} in ${mosque.locality}, Moradabad.`,
+    url: new URL(`/mosques/${mosque.id}`, siteUrl).toString(),
+    address: {
+      "@type": "PostalAddress",
+      streetAddress: mosque.address,
+      addressLocality: mosque.locality,
+      addressRegion: mosque.state,
+      postalCode: mosque.postalCode,
+      addressCountry: "IN",
+    },
+    ...(mosque.latitude != null && mosque.longitude != null
+      ? { geo: { "@type": "GeoCoordinates", latitude: mosque.latitude, longitude: mosque.longitude } }
+      : {}),
+    ...(mosque.phone ? { telephone: mosque.phone } : {}),
+  };
+
   return <div className="page-shell pt-7 sm:pt-10">
+    <JsonLd data={mosqueJsonLd} />
     <TimetableCache mosqueId={id} timings={schedule.timings} source={schedule.source} date={schedule.date} />
     <div className="flex items-center justify-between gap-4"><BackToDirectory /><div className="flex gap-2"><FavouriteButton mosqueId={id} /><ShareButton name={mosque.name} id={id} /></div></div>
     <section className="mt-6 grid gap-6 lg:grid-cols-[1fr_320px]"><div><div className="flex flex-wrap items-center gap-2"><span className="pill border-emerald-700/15 bg-emerald-50 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"><BadgeCheck size={12} />Verified mosque</span><span className="pill">Mosque ID · {mosque.id.replace("mcm-demo-", "DEMO-").toUpperCase()}</span></div><h1 className="mt-4 font-display text-4xl font-bold tracking-[-.05em] sm:text-5xl">{mosque.name}</h1><p className="mt-4 flex max-w-2xl items-start gap-2 text-sm leading-6 text-slate-500"><MapPin size={17} className="mt-0.5 shrink-0 text-champagne-dark" />{mosque.address}, {mosque.locality}, {mosque.city}, {mosque.state} {mosque.postalCode}</p><div className="mt-6 flex flex-wrap gap-3"><a href={mapsUrl(mosque)} target="_blank" rel="noreferrer" className="primary-button"><Navigation size={16} />Get directions</a><Link href="#monthly" className="secondary-button">Monthly timetable</Link></div><div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[11px] text-slate-500"><span className="flex items-center gap-1.5"><Clock3 size={13} />Updated {updated}</span>{mosque.facilities?.map((facility) => <span key={facility} className="pill">{facility}</span>)}</div></div><aside className="solid-card h-fit rounded-[28px] p-6"><span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1.5 text-[10px] font-bold text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"><BadgeCheck size={13} />Verified listing</span><h2 className="mt-4 font-display text-xl font-bold">Trusted mosque information</h2><ul className="mt-4 space-y-3 text-xs leading-5 text-slate-500"><li className="flex gap-2"><BadgeCheck size={14} className="mt-0.5 shrink-0 text-emerald-700" />Mosque identity and Zimmedar role are reviewed before access.</li><li className="flex gap-2"><BadgeCheck size={14} className="mt-0.5 shrink-0 text-emerald-700" />Azaan and Jamaat times are published separately from calculated estimates.</li><li className="flex gap-2"><BadgeCheck size={14} className="mt-0.5 shrink-0 text-emerald-700" />Private contact records are never shown publicly.</li></ul><Link href="/about" className="mt-5 inline-flex items-center gap-1 text-xs font-bold text-emerald-800 dark:text-champagne">How verification works<ArrowRight size={13} /></Link></aside></section>

@@ -41,24 +41,33 @@ export function calculateMoradabadPrayers(date = new Date(), latitude = CITY.lat
   };
 }
 
-export function getScheduleForMosque(mosqueId: string) {
+export function getScheduleForMosque(mosqueId: string, date = dateKeyInMoradabad()) {
   const stored = getDemoSchedule(mosqueId);
   if (stored) return stored;
   return {
     mosqueId,
-    date: new Date().toISOString().slice(0, 10),
-    timings: calculateMoradabadPrayers(),
+    date,
+    timings: calculateMoradabadPrayers(dateFromKey(date)),
     source: "calculated-estimate" as const,
   };
 }
 
 export function dateKeyInMoradabad(date = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
     timeZone: CITY.timezone,
-  }).format(date);
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+/** Converts an ISO date key to a stable midday instant in Moradabad. */
+export function dateFromKey(dateKey: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return new Date();
+  return new Date(`${dateKey}T12:00:00+05:30`);
 }
 
 export function prayerDateForClock(clock: string, from = new Date()) {
@@ -113,7 +122,7 @@ export function getHijriDate(date = new Date(), locale = "en") {
 }
 
 export function displayClock(clock?: string) {
-  if (!clock) return "—";
+  if (!clock || !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock)) return "—";
   const [hours, minutes] = clock.split(":").map(Number);
   const suffix = hours >= 12 ? "PM" : "AM";
   const h = hours % 12 || 12;
