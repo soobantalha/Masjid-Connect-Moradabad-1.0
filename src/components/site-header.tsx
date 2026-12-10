@@ -9,6 +9,7 @@ import { usePreferences } from "@/lib/preferences";
 import { t, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { openCommandPalette } from "./command-palette";
+import { MANAGER_IDENTITY_EVENT, readManagerIdentity, type ManagerIdentity } from "@/lib/manager-identity";
 
 const languages: { id: Locale; label: string }[] = [
   { id: "en", label: "English" },
@@ -20,11 +21,22 @@ export function SiteHeader() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [languageOpen, setLanguageOpen] = useState(false);
+  const [manager, setManager] = useState<ManagerIdentity | null>(null);
   const { preferences, updatePreferences } = usePreferences();
   const locale = preferences.locale;
   const isPrivate = pathname.startsWith("/admin") || pathname.startsWith("/manager");
 
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    setOpen(false);
+    const syncManager = () => setManager(readManagerIdentity());
+    syncManager();
+    window.addEventListener(MANAGER_IDENTITY_EVENT, syncManager);
+    window.addEventListener("storage", syncManager);
+    return () => {
+      window.removeEventListener(MANAGER_IDENTITY_EVENT, syncManager);
+      window.removeEventListener("storage", syncManager);
+    };
+  }, [pathname]);
   if (isPrivate) return null;
 
   const toggleTheme = () => {
@@ -56,7 +68,7 @@ export function SiteHeader() {
             )}
           </div>
           <button className="icon-button" onClick={toggleTheme} aria-label={t(locale, "theme")}>{preferences.theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}</button>
-          <Link href="/manager/login" className="primary-button hidden !min-h-10 !px-4 lg:inline-flex"><UserRound size={15} />{t(locale, "signIn")}</Link>
+          {manager ? <Link href="/manager/dashboard" className="primary-button hidden !min-h-10 !max-w-[210px] !px-4 lg:inline-flex" title={`Signed in as ${manager.displayName}`}><UserRound size={15} /><span className="truncate">{manager.displayName}</span></Link> : <Link href="/manager/login" className="primary-button hidden !min-h-10 !px-4 lg:inline-flex"><UserRound size={15} />{t(locale, "signIn")}</Link>}
           <button className="icon-button md:hidden" onClick={() => setOpen((v) => !v)} aria-label="Toggle navigation" aria-expanded={open}>{open ? <X size={19} /> : <Menu size={19} />}</button>
         </div>
       </div>
@@ -69,7 +81,7 @@ export function SiteHeader() {
             <button onClick={() => { setOpen(false); openCommandPalette(); }} className="flex items-center gap-3 rounded-2xl px-4 py-3.5 text-sm font-semibold hover:bg-emerald-950/5 dark:hover:bg-white/5"><Search size={17} />Quick search</button>
             <MobileLink href="/events"><CalendarDays size={17} />{t(locale, "events")}</MobileLink>
             <MobileLink href="/about">{t(locale, "about")}</MobileLink>
-            <MobileLink href="/manager/login"><UserRound size={17} />{t(locale, "signIn")}</MobileLink>
+            {manager ? <MobileLink href="/manager/dashboard"><UserRound size={17} />{manager.displayName} · Manager dashboard</MobileLink> : <MobileLink href="/manager/login"><UserRound size={17} />{t(locale, "signIn")}</MobileLink>}
             <div className="mt-3 flex gap-2 border-t pt-4">
               {languages.map((language) => <button key={language.id} onClick={() => updatePreferences({ locale: language.id })} className={cn("rounded-full border px-4 py-2 text-xs", locale === language.id && "border-champagne bg-champagne/20 font-bold")}>{language.label}</button>)}
             </div>

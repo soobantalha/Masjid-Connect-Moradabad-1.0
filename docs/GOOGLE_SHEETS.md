@@ -63,7 +63,7 @@ Without a mapping, the master workbook receives prefixed profile, timing, Jamaat
 3. Open Super Admin → Google Sheets and check that credential and destination statuses are both positive.
 4. Run **Synchronize now**.
 5. Confirm the first `DASHBOARD` worksheet opens, its navigation links work, and each master tab has a coloured frozen header, filter controls, readable headers, real Firestore rows and working public-page/map/email links.
-6. Save a visitor profile with private admin reporting enabled and confirm it appears in `VISITOR_PROFILES`, separate from aggregate `VISITORS` analytics. If the separate visitor workbook variable is configured, confirm the row appears there instead and the master dashboard links to it.
+6. Enter the compulsory visitor name (with an optional favourite mosque) and confirm it appears directly in `VISITOR_PROFILES`, separate from aggregate `VISITORS` analytics. No Firestore visitor document is created. If the separate visitor workbook variable is configured, confirm the row appears there instead and the master dashboard links to it.
 7. Confirm mosque-specific tabs/workbooks have their own navigation dashboards.
 6. Publish a mosque profile change, announcement, event and prayer-time update, rerun sync, and confirm the changed data appears.
 7. Temporarily remove access and confirm the UI reports an actionable permission error and a failed/partial sync log. Restore access afterwards.

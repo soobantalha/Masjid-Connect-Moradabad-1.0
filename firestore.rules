@@ -119,7 +119,11 @@ service cloud.firestore {
     match /audit_logs/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
     match /notification_logs/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
     match /visitor_analytics/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
-    match /visitor_profiles/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
+    // Legacy visitor profiles are no longer used; visitor entries are Sheets-only.
+    match /visitor_profiles/{entryId} { allow read, write: if false; }
+    // Super Admin trusted-device checks are server-only (Admin SDK).
+    match /admin_trusted_devices/{entryId} { allow read, write: if false; }
+    match /admin_device_challenges/{entryId} { allow read, write: if false; }
     match /admin_team_members/{entryId} { allow read: if isSuperAdmin(); allow write: if false; }
     match /visitor_tokens/{entryId} { allow read, write: if false; }
     match /user_devices/{entryId} { allow read, write: if false; }

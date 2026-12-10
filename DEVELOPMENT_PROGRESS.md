@@ -4,6 +4,8 @@
 **Company:** Sooban Talha Technologies  
 **Last updated:** 2026-12-10
 
+> The first revision section below is the current architecture and verification state. Older sections are retained as historical implementation/deployment notes; where they describe optional visitor profiles or approval-before-Sheets writes, the newer section supersedes them.
+
 ## Current status
 
 The product is now a **web-only, feature-rich responsive application with no native/mobile app, no QR system and no demo mode**. The public website/PWA, Zimmedar portal, Super Admin modules, Firebase backend source, Firestore rules/indexes, Google Sheets automation and web push source are implemented. The mobile Flutter project, QR scanner/code/token flows, QR Firestore rules/indexes/callables, mobile ad controls and Android-only documentation have been removed.
@@ -14,6 +16,45 @@ A Vercel tracing failure for `.next/server/app/admin/(dashboard)/page_client-ref
 
 External integrations are not operational until the owner configures and deploys them. Live provider, Firestore deployment, Functions, Sheets and Vercel tests remain credential-dependent. Authentication/Firestore can use Spark, but Cloud Functions cannot be newly deployed on Spark; the no-billing constraint therefore blocks live callable approval/status/scheduled/Sheets Functions until a Spark-compatible server backend is implemented or the owner approves a plan change.
 
+## Sheets-first data minimisation, manager identity and device security (2026-12-10)
+
+### Implemented in source
+
+- **Compulsory lightweight visitor entry:** the public entry dialog now requires a real name (minimum two characters) and cannot be dismissed anonymously. It reuses the local name on later visits, does not require email/password/phone/full registration, and does not ask signed-in Mosque Managers for their name again. Settings can edit the same name and favourite mosque.
+- **Sheets-only visitor profiles:** `POST/DELETE /api/visitor-profile` writes and removes visitor rows directly through the server-side Google Sheets client. The route has no Firestore import or visitor-document write. `firestore.rules` now denies the legacy `visitor_profiles` collection entirely. Browser storage remains the offline copy; an in-flight/recent-write de-duplicator prevents the welcome dialog and preferences provider from writing the same row twice. Settings reports Google Sheets sync state honestly and supports forced retry/removal.
+- **Firestore minimisation:** visitor profiles, public/mosque announcements, manager events and manager activity are Sheets-first and no longer require Firestore content documents. The redundant Sheets sync-queue write was removed from prayer publication. No browser `onSnapshot` listener is used. Firestore remains only for data that needs transactional/auth integrity: admin/manager identities and role checks, verification requests, the canonical mosque registry, prayer schedules/update history and security/audit records.
+- **Permanent mosque directory:** the public approved-mosque snapshot now uses a versioned seven-day persistent cache plus a 60-minute in-process snapshot and immediate `mosques` tag/path invalidation after controlled admin/manager writes. A failed refresh falls back to the last successful non-empty snapshot. Public announcements/events are read from Sheets into short-lived caches; strict read errors preserve the previous cached snapshot instead of replacing it with an empty list.
+- **Manager name everywhere:** `src/lib/manager-identity.ts` stores the verified manager profile returned by the existing server session. The manager dashboard, public header (desktop/mobile), landing greeting, `/home` greeting, account page and the manager’s own mosque page show the same name without another prompt. Signing out clears it.
+- **Super Admin new-device email verification:** `/api/admin/session` now checks a stable browser device ID before issuing a Super Admin session cookie. A new device creates a 30-minute challenge and returns `deviceVerificationRequired`; the browser sends a Firebase verification email with a continue URL to `/admin/verify-device`. The server requires the verified Firebase user, matching UID, matching browser device, pending unexpired challenge and current admin identity before trusting that device. Existing sessions are cleared when a new login check begins. Trusted-device and challenge collections are server-only; team members are not subjected to the owner-device rule.
+- **Expanded mosque registry details:** manager registration, the manager mosque editor, Super Admin mosque editor and approval review now handle Imam, Mutawalli, Maktab availability/details, Janazah availability, charpai availability/count and additional facilities. Approved values are copied into the canonical mosque record and direct Sheet sync while remaining optional for mosques where they do not apply.
+- **Private Admin removed from the public/admin UI:** the old label/content is removed. Privacy and Terms now explain compulsory name-only visitor entry, the Sheets-only visitor store, no full visitor account, the manager/device security model and the legal basis/choices for the data collected.
+- **Moderation preserved:** direct Sheets publication does not remove public-safety moderation, role checks or auditability. Verified managers can publish/archive their own announcements/events; Super Admin moderation actions continue to use the existing permission checks. Recording a manager submission in Sheets is not presented as a second approval step.
+
+### Principal files changed in this revision
+
+- Visitor/local-first: `src/components/visitor-welcome.tsx`, `src/components/visitor-greeting.tsx`, `src/lib/visitor-profile.ts`, `src/lib/preferences.tsx`, `src/app/api/visitor-profile/route.ts`, `src/app/settings/settings-client.tsx`.
+- Manager identity: `src/lib/manager-identity.ts`, `src/lib/auth-client.ts`, `src/app/manager/dashboard/dashboard-guard.tsx`, `src/app/manager/dashboard/page.tsx`, `src/components/site-header.tsx`, `src/components/manager-identity-note.tsx`, `src/app/home/page.tsx`, `src/app/page.tsx`, `src/app/mosques/[id]/page.tsx`.
+- Device security: `src/lib/admin-device.ts`, `src/lib/admin-device-client.ts`, `src/app/api/admin/session/route.ts`, `src/app/api/admin/device/verify/route.ts`, `src/app/admin/verify-device/page.tsx`, `src/app/admin/login/page.tsx`, `src/lib/schemas.ts`, `firestore.rules`.
+- Mosque/form/Sheets data: `src/lib/google-sheets.ts`, `src/lib/server-data.ts`, `src/lib/revalidation.ts`, `src/app/manager/register/page.tsx`, `src/app/api/zimmedar/registration/route.ts`, `src/app/api/admin/zimmedar-actions/route.ts`, `src/app/admin/zimmedar-section.tsx`, `src/app/admin/management-sections.tsx`, `src/app/api/admin/publish/route.ts`.
+- Legal/admin wording: `src/app/privacy/page.tsx`, `src/app/terms/page.tsx`, `src/app/admin/system-sections.tsx`, `src/app/admin/admin-dashboard.tsx`, `src/components/notices.tsx`, `README.md`, `docs/GOOGLE_SHEETS.md`.
+
+### Validation actually run for this revision
+
+- `npm test`: **87/87 passed across 19 test files**.
+- `npx tsc --noEmit`: **passed**.
+- `NODE_OPTIONS=--max-old-space-size=1100 npm run build`: **passed**. The first build attempt was killed by the sandbox memory limit while four old preview servers were running; after stopping those old previews, the production build completed successfully. The build emitted the new `/admin/verify-device` and `/api/admin/device/verify` routes.
+- Local production smoke on port **3102**: `/`, `/home`, `/explore`, `/mosques`, `/settings`, `/privacy`, `/terms`, `/admin/login`, `/admin/verify-device`, `/manager/login`, `/manager/register`, `/manager/dashboard`, `/api/public/mosques`, `/api/manager/session` and `/api/admin/session` returned **200**; `/zimmedar/login` returned **307**; unauthenticated method checks for `/api/visitor-profile` and `/api/admin/device/verify` returned **405** (GET is not implemented).
+- The production build logged the expected local “Google Sheets not configured” messages while prerendering because live credentials are not present. It did not fail and did not perform a live synchronization.
+
+### Deployment / spreadsheet state and remaining manual steps
+
+- A local production preview for this revision is running on port **3102**. No production deployment or live domain parity is claimed.
+- Source package: **`/home/user/masjid-connect-sheets-first-revision.zip`** (262 files, integrity-tested with `unzip -t`; excludes dependencies, build output, Git metadata, logs and environment secrets).
+- Live Google Sheets authorization/synchronization remains **unverified**. Workbook **`1DyswFK2fwu8fO7leOibbOX7Pp0jabRnz8kkq1nHDuPY`** must be shared as **Editor** with **`firebase-adminsdk-fbsvc@namaz-timing-mbd.iam.gserviceaccount.com`**. If a separate visitor workbook is configured, share that workbook with the same Editor identity too.
+- Set the real `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` (and optional `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID`/`GOOGLE_SHEETS_USERS_SPREADSHEET_ID`), Google service-account credentials and Firebase server credentials in the deployment environment, then redeploy.
+- After deployment, sign in as Super Admin on a fresh browser/device and confirm the verification email arrives, the device remains blocked until the link is opened, and the original sign-in can then complete. Confirm manager sign-in shows the registered name without a visitor prompt, publish announcement/event/profile changes, and confirm they appear directly in the intended worksheets without a second approval merely for the Sheet write.
+- Use Super Admin → Google Sheets → **Synchronize now** after sharing, then inspect the master workbook and any separate visitor workbook. Do not treat the local build/test results as proof of live delivery.
+
 ## Premium expansion — landing, explorer, local-first profiles and professional Sheets (2026-12-10)
 
 ### Implemented in source
@@ -22,7 +63,7 @@ External integrations are not operational until the owner configures and deploys
 - **Apple-like interaction layer:** glass/depth styling, restrained motion, page transitions, a Command/Ctrl+K search palette with live verified-mosque results, a mobile app-style dock, accessible keyboard/focus states, reduced-motion support, clickable mosque cards, and visible share/copy feedback.
 - **English manager terminology:** browser routes are now `/manager/login`, `/manager/register` and `/manager/dashboard`; browser API calls use `/api/manager/*` and `/api/admin/manager-actions`. Old `/zimmedar/*` URLs redirect at runtime (`permanent: false`, HTTP 307) and old API paths remain available through rewrites. Internal role/claim/database IDs stay unchanged for backwards compatibility. No user-facing “Zimmedar” label remains.
 - **Submitter identity and delegation:** registration requires the submitter’s mosque relationship and stores verified email, Auth provider, owner UID and optional Imam/Mutawalli names. Admin review surfaces show submitter identity, role, account ID and reviewer attribution. Delegated verifiers with `verify_mosques` can load and decide requests; server permission checks and audit logs enforce access.
-- **Local-first visitor profiles:** `src/lib/visitor-profile.ts` centralises browser storage and explicit sync. Saving always writes locally first, browsing never requires a profile, and no background profile upload occurs. Settings shows local/sync state, supports retry, removes the server copy when reporting is turned off, and separates local clearing from server deletion.
+- **Local-first visitor profiles (earlier revision):** `src/lib/visitor-profile.ts` centralises browser storage and explicit sync. This earlier optional/consent-based model is superseded by the compulsory name and Sheets-only visitor flow documented above.
 - **Separate private visitor user sheet:** set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` (or the alias `GOOGLE_SHEETS_USERS_SPREADSHEET_ID`) to a dedicated workbook. It receives the `Private Visitor Profiles` worksheet and its own dashboard. Without it, the existing master workbook uses the separate `Private Visitor Profiles` worksheet. Both workbooks require Editor sharing for the service-account email.
 - **Professional Sheets output:** readable worksheet/tab names, human-readable headers, frozen formatted header rows, filters, widths, clear link styling, service notes in the dashboard, live Firestore metrics, internal worksheet navigation and external workbook links. Mosque, manager, verification and visitor rows include safe clickable public-profile, map and email actions. Formula injection from stored text remains escaped; only generated hyperlink cells become formulas.
 

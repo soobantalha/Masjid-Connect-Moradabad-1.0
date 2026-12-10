@@ -2,6 +2,7 @@ import { AccessError, requireAdminAccess } from "@/lib/privileged-auth";
 import { canAdmin, type AdminPermission } from "@/lib/admin-permissions";
 import { jsonResponse, serverErrorMessage } from "@/lib/http";
 import { serializeRecord } from "@/lib/server-records";
+import { readAnnouncementsFromSheets, readMosqueEventsFromSheets, readVisitorProfilesFromSheets } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,12 +45,18 @@ export async function GET() {
       canReadMosques ? read("mosques", 1000) : empty,
       canReadMosques ? read("prayer_times", 5000) : empty,
       can("verify_mosques") ? read("zimmedar_requests", 500) : empty,
-      canReadContent ? read("mosque_events", 500) : empty,
+      canReadContent
+        ? readMosqueEventsFromSheets({ includeAll: true }).then((rows) => ({ rows: rows as unknown as Row[], error: null }))
+        : empty,
       canReadContent ? read("global_events", 500) : empty,
-      canReadContent ? read("announcements", 500) : empty,
+      canReadContent
+        ? readAnnouncementsFromSheets({ includeAll: true }).then((rows) => ({ rows: rows as unknown as Row[], error: null }))
+        : empty,
       can("manage_notifications") || can("view_reports") ? read("notification_logs", 300) : empty,
       actor.isSuperAdmin ? read("audit_logs", 500) : empty,
-      can("view_reports") ? read("visitor_profiles", 1000) : empty,
+      can("view_reports")
+        ? readVisitorProfilesFromSheets(1000).then((rows) => ({ rows: rows as unknown as Row[], error: null }))
+        : empty,
     ]);
 
     const prayerSchedules: Record<string, Row> = {};

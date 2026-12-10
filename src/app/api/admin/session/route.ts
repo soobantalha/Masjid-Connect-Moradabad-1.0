@@ -8,6 +8,7 @@ import { isTrustedMutation, jsonResponse, readJsonBody, sessionCookieOptions } f
 import { sessionRequestSchema } from "@/lib/schemas";
 import { resolveAdminIdentity } from "@/lib/admin-access";
 import { FieldValue } from "firebase-admin/firestore";
+import { checkAdminDevice } from "@/lib/admin-device";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,6 +52,28 @@ export async function POST(request: Request) {
         uid: user.uid,
         lastLoginAt: FieldValue.serverTimestamp(),
       }, { merge: true });
+    }
+
+    if (identity.isSuperAdmin) {
+      if (!body.data.deviceId) {
+        return jsonResponse({
+          error: "A device identifier is required for Super Admin sign-in.",
+          deviceVerificationRequired: true,
+        }, { status: 400 });
+      }
+      const device = await checkAdminDevice(db, {
+        uid: user.uid,
+        email: user.email ?? identity.email,
+        deviceId: body.data.deviceId,
+      });
+      if (!device.trusted) {
+        return jsonResponse({
+          error: "This is a new Super Admin device. We sent a verification email to your administrator address. Open it on this device before continuing.",
+          deviceVerificationRequired: true,
+          verificationId: device.verificationId,
+          email: device.email,
+        }, { status: 403 });
+      }
     }
 
     const sessionCookie = await auth.createSessionCookie(body.data.idToken, {

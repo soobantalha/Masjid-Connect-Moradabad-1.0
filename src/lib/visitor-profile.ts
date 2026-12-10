@@ -1,9 +1,11 @@
 import type { Locale } from "./i18n";
 
 /**
- * Visitor profiles are intentionally local-first. The browser profile is the
- * primary copy; the server copy exists only after an explicit, informed opt-in.
- * No account, email, phone number, push token or precise location is required.
+ * Visitor profiles are local-first for offline resilience. A compulsory display
+ * name is stored once at entry and written directly to the restricted private
+ * Google Sheet through a server-only route. Firestore visitor profiles are
+ * never created. No email, phone number, push token or precise location is
+ * collected by this flow.
  */
 export const VISITOR_PROFILE_KEY = "mcm-visitor-profile-v1";
 export const VISITOR_WELCOME_KEY = "mcm-visitor-welcome-v1";
@@ -13,12 +15,12 @@ export interface LocalVisitorProfile {
   name: string;
   preferredMosqueId: string | null;
   locale: Locale;
-  /** The visitor's current private-reporting choice. */
+  /** Kept for backward-compatible local data; new entries always sync directly. */
   consentedToSheets: boolean;
   savedAt: string;
-  /** True only when the server accepted the optional profile copy. */
+  /** True only when the restricted Google Sheet accepted the entry. */
   serverSynced?: boolean;
-  /** True when the server copy exists but the reporting workbook needs retry. */
+  /** True when the Google Sheet write needs another attempt. */
   syncPending?: boolean;
   lastSyncedAt?: string;
 }
@@ -70,28 +72,66 @@ export function localProfileId(existing?: LocalVisitorProfile | null) {
   return `visitor-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export async function syncVisitorProfile(profile: LocalVisitorProfile): Promise<VisitorProfileSyncResult> {
-  const response = await fetch("/api/visitor-profile", {
-    method: "POST",
-    credentials: "same-origin",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      id: profile.id,
-      name: profile.name,
-      ...(profile.preferredMosqueId ? { preferredMosqueId: profile.preferredMosqueId } : {}),
-      locale: profile.locale,
-      consentToSheets: true,
-    }),
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(typeof result.error === "string" ? result.error : "The private profile could not be synced.");
+let activeSync: { signature: string; promise: Promise<VisitorProfileSyncResult> } | null = null;
+let lastCompletedSync: { signature: string; result: VisitorProfileSyncResult; at: number } | null = null;
+
+function syncSignature(profile: LocalVisitorProfile, preferredMosqueName?: string | null) {
+  return JSON.stringify([
+    profile.id,
+    profile.name.trim(),
+    profile.preferredMosqueId ?? "",
+    profile.locale,
+  ]);
+}
+
+export async function syncVisitorProfile(
+  profile: LocalVisitorProfile,
+  preferredMosqueName?: string | null,
+  options: { force?: boolean } = {},
+): Promise<VisitorProfileSyncResult> {
+  const signature = syncSignature(profile, preferredMosqueName);
+  if (!options.force && activeSync?.signature === signature) return activeSync.promise;
+  if (
+    !options.force
+    && lastCompletedSync?.signature === signature
+    && Date.now() - lastCompletedSync.at < 5_000
+  ) {
+    return lastCompletedSync.result;
   }
-  return {
-    success: true,
-    sheetsSynced: result.sheetsSynced === true,
-    preferredMosqueName: typeof result.profile?.preferredMosqueName === "string" ? result.profile.preferredMosqueName : null,
-  };
+
+  const request = (async (): Promise<VisitorProfileSyncResult> => {
+    const response = await fetch("/api/visitor-profile", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: profile.id,
+        name: profile.name,
+        ...(profile.preferredMosqueId ? { preferredMosqueId: profile.preferredMosqueId } : {}),
+        ...(preferredMosqueName ? { preferredMosqueName } : {}),
+        locale: profile.locale,
+        consentToSheets: true,
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(typeof result.error === "string" ? result.error : "The visitor Google Sheet could not be updated.");
+    }
+    const syncResult = {
+      success: true,
+      sheetsSynced: result.sheetsSynced === true,
+      preferredMosqueName: typeof result.profile?.preferredMosqueName === "string" ? result.profile.preferredMosqueName : null,
+    } satisfies VisitorProfileSyncResult;
+    lastCompletedSync = { signature, result: syncResult, at: Date.now() };
+    return syncResult;
+  })();
+
+  activeSync = { signature, promise: request };
+  try {
+    return await request;
+  } finally {
+    if (activeSync?.promise === request) activeSync = null;
+  }
 }
 
 export async function deleteSyncedVisitorProfile(id: string): Promise<boolean> {
@@ -103,7 +143,7 @@ export async function deleteSyncedVisitorProfile(id: string): Promise<boolean> {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof result.error === "string" ? result.error : "The private server profile could not be removed.");
+    throw new Error(typeof result.error === "string" ? result.error : "The visitor Google Sheet row could not be removed.");
   }
   return result.sheetsSynced === true;
 }

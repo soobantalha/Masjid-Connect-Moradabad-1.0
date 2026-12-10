@@ -9,6 +9,16 @@ import { dateKeyInMoradabad } from "@/lib/prayer";
 import { adminPublishActionSchema } from "@/lib/schemas";
 import { refreshPublicPages } from "@/lib/revalidation";
 import { serializeRecord } from "@/lib/server-records";
+import {
+  deleteAnnouncementDirect,
+  deleteMosqueEventDirect,
+  readAnnouncementsFromSheets,
+  readMosqueEventsFromSheets,
+  recordManagerActivityDirect,
+  updateAnnouncementStatusDirect,
+  updateMosqueEventStatusDirect,
+  writeAnnouncementDirect,
+} from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -148,7 +158,11 @@ export async function POST(request: Request) {
         updatedBy: uid,
         updatedAt: FieldValue.serverTimestamp(),
       };
-      for (const key of ["postalCode", "phone", "latitude", "longitude", "googleMapsUrl", "facilities"] as const) {
+      for (const key of [
+        "postalCode", "phone", "latitude", "longitude", "googleMapsUrl", "facilities",
+        "imamName", "mutawalliName", "maktabAvailable", "maktabDetails",
+        "janazahAvailable", "charpaiAvailable", "charpaiCount",
+      ] as const) {
         if (!(key in input)) continue;
         const value = input[key];
         values[key] = value == null ? FieldValue.delete() : value;
@@ -160,8 +174,10 @@ export async function POST(request: Request) {
       }, { merge: true });
       await audit(db, actor, existing.exists ? "mosque.updated" : "mosque.created", "mosque", input.id, existing.data(), input);
       const saved = await ref.get();
+      const { syncMosqueDirect } = await import("@/lib/google-sheets");
+      const sheetsSynced = await syncMosqueDirect(input.id);
       refreshPublicPages(["/", "/mosques", `/mosques/${input.id}`]);
-      return jsonResponse({ success: true, mosque: serializeRecord({ id: input.id, ...saved.data() }) });
+      return jsonResponse({ success: true, sheetsSynced, mosque: serializeRecord({ id: input.id, ...saved.data() }) });
     }
 
     if (action.action === "deleteMosque") {
@@ -178,28 +194,43 @@ export async function POST(request: Request) {
     }
 
     if (action.action === "moderateMosqueEvent") {
-      const ref = db.collection("mosque_events").doc(action.eventId);
-      const snap = await ref.get();
-      if (!snap.exists) throw new AccessError("Mosque event not found.", 404);
-      await ref.set({
-        status: action.status,
-        moderatedBy: uid,
-        moderatedAt: FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
-      await audit(db, actor, `mosque_event.${action.status}`, "mosque_event", action.eventId, { status: snap.data()?.status }, { status: action.status });
-      refreshPublicPages(["/", "/events", `/mosques/${snap.data()?.mosqueId ?? ""}`]);
-      return jsonResponse({ success: true, eventId: action.eventId, status: action.status });
+      const event = (await readMosqueEventsFromSheets({ includeAll: true }))
+        .find((item) => item.id === action.eventId);
+      if (!event) throw new AccessError("Mosque event not found.", 404);
+      const updated = await updateMosqueEventStatusDirect(action.eventId, action.status);
+      if (!updated) throw new AccessError("Mosque event not found.", 404);
+      await audit(db, actor, `mosque_event.${action.status}`, "mosque_event", action.eventId, { status: event.status }, { status: action.status });
+      await recordManagerActivityDirect({
+        actorId: uid,
+        actorName: actor.displayName ?? actor.email,
+        mosqueId: event.mosqueId,
+        action: `mosque_event.${action.status}`,
+        targetType: "mosque_event",
+        targetId: action.eventId,
+        details: { title: event.title, status: action.status },
+      });
+      refreshPublicPages(["/", "/events", `/mosques/${event.mosqueId}`]);
+      return jsonResponse({ success: true, sheetsSynced: true, eventId: action.eventId, status: action.status });
     }
 
     if (action.action === "deleteMosqueEvent") {
-      const ref = db.collection("mosque_events").doc(action.eventId);
-      const snap = await ref.get();
-      if (!snap.exists) throw new AccessError("Mosque event not found.", 404);
-      await ref.delete();
-      await audit(db, actor, "mosque_event.deleted", "mosque_event", action.eventId, snap.data());
-      refreshPublicPages(["/", "/events", `/mosques/${snap.data()?.mosqueId ?? ""}`]);
-      return jsonResponse({ success: true, eventId: action.eventId });
+      const event = (await readMosqueEventsFromSheets({ includeAll: true }))
+        .find((item) => item.id === action.eventId);
+      if (!event) throw new AccessError("Mosque event not found.", 404);
+      const deleted = await deleteMosqueEventDirect(action.eventId);
+      if (!deleted) throw new AccessError("Mosque event not found.", 404);
+      await audit(db, actor, "mosque_event.deleted", "mosque_event", action.eventId, event);
+      await recordManagerActivityDirect({
+        actorId: uid,
+        actorName: actor.displayName ?? actor.email,
+        mosqueId: event.mosqueId,
+        action: "mosque_event.deleted",
+        targetType: "mosque_event",
+        targetId: action.eventId,
+        details: { title: event.title },
+      });
+      refreshPublicPages(["/", "/events", `/mosques/${event.mosqueId}`]);
+      return jsonResponse({ success: true, sheetsSynced: true, eventId: action.eventId });
     }
 
     if (action.action === "saveGlobalEvent") {
@@ -240,8 +271,6 @@ export async function POST(request: Request) {
     if (action.action === "saveAnnouncement") {
       const input = action.announcement;
       const announcementId = input.id ?? `announcement-${randomBytes(6).toString("hex")}`;
-      const ref = db.collection("announcements").doc(announcementId);
-      const existing = await ref.get();
       if (input.mosqueId) {
         const mosque = await db.collection("mosques").doc(input.mosqueId).get();
         if (!mosque.exists) throw new AccessError("Target mosque not found.", 404);
@@ -253,75 +282,99 @@ export async function POST(request: Request) {
         if (parsed.getTime() <= Date.now()) throw new AccessError("The announcement expiry must be in the future.", 400);
         expiresAt = parsed.toISOString();
       }
-      const existingData = existing.data();
-      const alreadyPublished = existingData?.status === "published";
+      const existing = input.id
+        ? (await readAnnouncementsFromSheets({ includeAll: true })).find((item) => item.id === input.id)
+        : undefined;
+      const alreadyPublished = existing?.status === "published";
       const publishedAt = input.status === "published"
-        ? alreadyPublished && existingData?.publishedAt
-          ? existingData.publishedAt
+        ? alreadyPublished && existing?.publishedAt
+          ? existing.publishedAt
           : new Date().toISOString()
-        : existingData?.publishedAt;
-      const values: Record<string, unknown> = {
+        : existing?.publishedAt;
+      const now = new Date().toISOString();
+      const saved = {
         id: announcementId,
+        mosqueId: input.mosqueId ?? undefined,
         title: input.title,
         body: input.body,
         priority: input.priority,
         status: input.status,
-        createdBy: existingData?.createdBy ?? uid,
-        createdAt: existingData?.createdAt ?? FieldValue.serverTimestamp(),
-        updatedAt: FieldValue.serverTimestamp(),
-        updatedBy: uid,
-        mosqueId: input.mosqueId ? input.mosqueId : FieldValue.delete(),
-        expiresAt: expiresAt ? expiresAt : FieldValue.delete(),
-        publishedAt: publishedAt ? publishedAt : FieldValue.delete(),
+        publishedAt: publishedAt ?? now,
+        expiresAt,
+        createdBy: existing?.createdBy ?? uid,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
       };
-      await ref.set(values, { merge: true });
+      await writeAnnouncementDirect(saved);
       await audit(
         db,
         actor,
-        existing.exists ? "announcement.updated" : "announcement.created",
+        existing ? "announcement.updated" : "announcement.created",
         "announcement",
         announcementId,
-        existingData,
+        existing,
         { title: input.title, status: input.status, mosqueId: input.mosqueId ?? null },
       );
+      await recordManagerActivityDirect({
+        actorId: uid,
+        actorName: actor.displayName ?? actor.email,
+        mosqueId: input.mosqueId ?? "city",
+        action: existing ? "announcement.updated" : "announcement.created",
+        targetType: "announcement",
+        targetId: announcementId,
+        details: { title: input.title, status: input.status, mosqueId: input.mosqueId ?? null },
+      });
       refreshPublicPages([
         "/",
         "/events",
         ...(input.mosqueId ? [`/mosques/${input.mosqueId}`] : []),
-        ...(typeof existingData?.mosqueId === "string" ? [`/mosques/${existingData.mosqueId}`] : []),
+        ...(existing?.mosqueId ? [`/mosques/${existing.mosqueId}`] : []),
       ]);
-      const saved = await ref.get();
-      return jsonResponse({ success: true, announcement: serializeRecord({ id: announcementId, ...saved.data() }) });
+      return jsonResponse({
+        success: true,
+        sheetsSynced: true,
+        announcement: serializeRecord(saved as unknown as Record<string, unknown>),
+      });
     }
 
     if (action.action === "setAnnouncementStatus") {
-      const ref = db.collection("announcements").doc(action.announcementId);
-      const snap = await ref.get();
-      if (!snap.exists) throw new AccessError("Announcement not found.", 404);
-      const data = snap.data() ?? {};
-      const publishedAt = action.status === "published" && data.status !== "published"
-        ? new Date().toISOString()
-        : data.publishedAt;
-      await ref.set({
-        status: action.status,
-        ...(publishedAt ? { publishedAt } : {}),
-        updatedAt: FieldValue.serverTimestamp(),
-        updatedBy: uid,
-      }, { merge: true });
-      await audit(db, actor, `announcement.${action.status}`, "announcement", action.announcementId, { status: data.status }, { status: action.status });
-      refreshPublicPages(["/", "/events", ...(typeof data.mosqueId === "string" ? [`/mosques/${data.mosqueId}`] : [])]);
-      return jsonResponse({ success: true, id: action.announcementId, status: action.status });
+      const existing = (await readAnnouncementsFromSheets({ includeAll: true }))
+        .find((item) => item.id === action.announcementId);
+      if (!existing) throw new AccessError("Announcement not found.", 404);
+      const updated = await updateAnnouncementStatusDirect(action.announcementId, action.status);
+      if (!updated) throw new AccessError("Announcement not found.", 404);
+      await audit(db, actor, `announcement.${action.status}`, "announcement", action.announcementId, { status: existing.status }, { status: action.status });
+      await recordManagerActivityDirect({
+        actorId: uid,
+        actorName: actor.displayName ?? actor.email,
+        mosqueId: existing.mosqueId ?? "city",
+        action: `announcement.${action.status}`,
+        targetType: "announcement",
+        targetId: action.announcementId,
+        details: { title: existing.title, status: action.status },
+      });
+      refreshPublicPages(["/", "/events", ...(existing.mosqueId ? [`/mosques/${existing.mosqueId}`] : [])]);
+      return jsonResponse({ success: true, sheetsSynced: true, id: action.announcementId, status: action.status });
     }
 
     if (action.action === "deleteAnnouncement") {
-      const ref = db.collection("announcements").doc(action.announcementId);
-      const snap = await ref.get();
-      if (!snap.exists) throw new AccessError("Announcement not found.", 404);
-      const data = snap.data() ?? {};
-      await ref.delete();
-      await audit(db, actor, "announcement.deleted", "announcement", action.announcementId, data);
-      refreshPublicPages(["/", "/events", ...(typeof data.mosqueId === "string" ? [`/mosques/${data.mosqueId}`] : [])]);
-      return jsonResponse({ success: true, announcementId: action.announcementId });
+      const existing = (await readAnnouncementsFromSheets({ includeAll: true }))
+        .find((item) => item.id === action.announcementId);
+      if (!existing) throw new AccessError("Announcement not found.", 404);
+      const deleted = await deleteAnnouncementDirect(action.announcementId);
+      if (!deleted) throw new AccessError("Announcement not found.", 404);
+      await audit(db, actor, "announcement.deleted", "announcement", action.announcementId, existing);
+      await recordManagerActivityDirect({
+        actorId: uid,
+        actorName: actor.displayName ?? actor.email,
+        mosqueId: existing.mosqueId ?? "city",
+        action: "announcement.deleted",
+        targetType: "announcement",
+        targetId: action.announcementId,
+        details: { title: existing.title },
+      });
+      refreshPublicPages(["/", "/events", ...(existing.mosqueId ? [`/mosques/${existing.mosqueId}`] : [])]);
+      return jsonResponse({ success: true, sheetsSynced: true, announcementId: action.announcementId });
     }
 
     if (action.action === "adminCorrectPrayerTimes") {

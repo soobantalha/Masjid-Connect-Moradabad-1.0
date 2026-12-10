@@ -11,6 +11,7 @@ import {
   type User,
 } from "firebase/auth";
 import { auth } from "./firebase";
+import { forgetManagerIdentity, rememberManagerIdentity } from "./manager-identity";
 
 function requireAuth() {
   if (!auth) throw new Error("Firebase Authentication is not configured. Add the public Firebase environment values first.");
@@ -44,6 +45,17 @@ export async function resendEmailVerification(user: User) {
   await sendEmailVerification(user);
 }
 
+/**
+ * Starts the new-device Super Admin email round-trip. Firebase sends the
+ * verification message; the continue URL returns to the app after the
+ * administrator opens it on the device being authorised.
+ */
+export async function sendAdminDeviceVerification(user: User, challenge: string) {
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const url = `${origin}/admin/verify-device?challenge=${encodeURIComponent(challenge)}`;
+  await sendEmailVerification(user, { url, handleCodeInApp: false });
+}
+
 
 export async function establishZimmedarSession(user: User) {
   const response = await fetch("/api/manager/session", {
@@ -53,10 +65,13 @@ export async function establishZimmedarSession(user: User) {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "Server-side Mosque Manager verification failed.");
-  return result.profile as { uid: string; displayName: string; mosqueId: string; status: string; role: string };
+  const profile = result.profile as { uid: string; displayName: string; mosqueId: string; status: string; role: string };
+  rememberManagerIdentity(profile);
+  return profile;
 }
 
 export async function clearZimmedarSession() {
+  forgetManagerIdentity();
   await fetch("/api/manager/session", { method: "DELETE" }).catch(() => undefined);
 }
 

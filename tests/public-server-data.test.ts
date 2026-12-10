@@ -33,11 +33,18 @@ vi.mock("@/lib/env", () => ({
   isFirebaseConfigured: false,
   publicFirebaseConfig: { projectId: "example", apiKey: "public-key" },
 }));
+const sheets = vi.hoisted(() => ({
+  readAnnouncementsFromSheets: vi.fn(async (): Promise<Record<string, unknown>[]> => []),
+  readMosqueEventsFromSheets: vi.fn(async () => []),
+}));
+vi.mock("@/lib/google-sheets", () => sheets);
 
-import { getAnnouncements, getCityAnnouncements, getMosques } from "@/lib/server-data";
+import { clearPublicDataCaches, getAnnouncements, getCityAnnouncements, getMosques } from "@/lib/server-data";
 
 describe("public server data reads", () => {
   beforeEach(() => {
+    vi.clearAllMocks();
+    clearPublicDataCaches();
     mocks.collections.mosques = [
       { id: "m1", name: "Verified Masjid", address: "Address 1", locality: "Locality", city: "Moradabad", state: "Uttar Pradesh", verified: true, active: true },
       { id: "m2", name: "Inactive Masjid", address: "Address 2", locality: "Locality", city: "Moradabad", state: "Uttar Pradesh", verified: true, active: false },
@@ -47,6 +54,7 @@ describe("public server data reads", () => {
       { id: "a2", mosqueId: "m1", title: "Draft", body: "Hidden draft", priority: "normal", status: "draft", publishedAt: "2026-12-10T10:00:00.000Z" },
       { id: "a3", mosqueId: "m1", title: "Expired", body: "Expired announcement", priority: "normal", status: "published", publishedAt: "2026-12-01T10:00:00.000Z", expiresAt: "2026-12-02T10:00:00.000Z" },
     ];
+    sheets.readAnnouncementsFromSheets.mockImplementation(async () => mocks.collections.announcements);
   });
 
   it("returns only active verified mosques through the server read", async () => {

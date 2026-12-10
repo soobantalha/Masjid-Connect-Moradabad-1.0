@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   userGet: vi.fn(),
   mosqueGet: vi.fn(),
   collection: vi.fn(),
+  checkAdminDevice: vi.fn(),
   adminConfigured: true,
   dbConfigured: true,
 }));
@@ -25,6 +26,10 @@ vi.mock("@/lib/firebase-admin", () => ({
     createSessionCookie: mocks.createSessionCookie,
   }) : null,
   getFirebaseAdminDb: () => mocks.dbConfigured ? ({ collection: mocks.collection }) : null,
+}));
+
+vi.mock("@/lib/admin-device", () => ({
+  checkAdminDevice: mocks.checkAdminDevice,
 }));
 
 import { POST as adminSessionPOST, DELETE as adminSessionDELETE } from "@/app/api/admin/session/route";
@@ -58,6 +63,7 @@ describe("server-side session security", () => {
       doc: () => ({ get: name === "mosques" ? mocks.mosqueGet : mocks.userGet }),
     }));
     mocks.mosqueGet.mockResolvedValue({ exists: true, data: () => ({ zimmedarId: "u1" }) });
+    mocks.checkAdminDevice.mockResolvedValue({ trusted: true });
   });
 
   it("fails closed when the Admin SDK is not configured", async () => {
@@ -89,12 +95,39 @@ describe("server-side session security", () => {
 
   it("issues an HttpOnly admin cookie only for a verified Super Admin", async () => {
     mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
-    const response = await adminSessionPOST(request({ idToken: "test-id-token-1234567890" }));
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "test-device-0000000000000000",
+    }));
     expect(response.status).toBe(200);
+    expect(mocks.checkAdminDevice).toHaveBeenCalledWith(expect.anything(), {
+      uid: "admin1",
+      email: "admin@example.com",
+      deviceId: "test-device-0000000000000000",
+    });
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("mcm_admin_session=signed-session-cookie");
     expect(cookie.toLowerCase()).toContain("httponly");
     expect(cookie.toLowerCase()).toContain("samesite=lax");
+  });
+
+  it("requires email verification before a new Super Admin device receives a cookie", async () => {
+    mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
+    mocks.checkAdminDevice.mockResolvedValue({
+      trusted: false,
+      verificationId: "a".repeat(48),
+      email: "admin@example.com",
+    });
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "new-device-0000000000000000",
+    }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      deviceVerificationRequired: true,
+      verificationId: "a".repeat(48),
+    });
+    expect(mocks.createSessionCookie).not.toHaveBeenCalled();
   });
 
   it("denies a pending Zimmedar even when a custom claim exists", async () => {

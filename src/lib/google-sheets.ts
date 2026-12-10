@@ -5,13 +5,16 @@ import { auth as googleAuthApi, sheets, type sheets_v4 } from "googleapis/build/
 import { getFirebaseAdminDb } from "@/lib/firebase-admin";
 import { serializeRecord } from "@/lib/server-records";
 import { siteUrl } from "@/lib/env";
-import type { VisitorProfile } from "@/lib/types";
+import type { Announcement, Mosque, MosqueEvent, VisitorProfile } from "@/lib/types";
 
 export const MASTER_SHEETS = [
   "MASTER_MASJID",
   "ZIMMEDAR_USERS",
   "VISITORS",
   "VISITOR_PROFILES",
+  "ANNOUNCEMENTS",
+  "MANAGER_EVENTS",
+  "MANAGER_ACTIVITY",
   "PRAYER_LOGS",
   "VERIFICATION",
   "EVENTS",
@@ -100,6 +103,9 @@ function sheetDisplayName(title: string) {
     ZIMMEDAR_USERS: "Mosque Manager Accounts",
     VISITORS: "Visitor Analytics",
     VISITOR_PROFILES: "Private Visitor Profiles",
+    ANNOUNCEMENTS: "Community Announcements",
+    MANAGER_EVENTS: "Mosque Events",
+    MANAGER_ACTIVITY: "Manager Activity Log",
     PRAYER_LOGS: "Prayer Update History",
     VERIFICATION: "Manager Verification",
     EVENTS: "Community Events",
@@ -446,7 +452,7 @@ async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]
     case "MASTER_MASJID": {
       const docs = (await db.collection("mosques").limit(5000).get()).docs
         .sort((a, b) => String(a.data().name ?? "").localeCompare(String(b.data().name ?? "")));
-      const headers = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "verified", "active", "zimmedarId", "updatedAt", "publicPage", "mapLink"];
+      const headers = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "verified", "active", "zimmedarId", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "updatedAt", "publicPage", "mapLink"];
       const rows = docs.map((doc) => {
         const data = doc.data();
         const lat = typeof data.latitude === "number" ? data.latitude : null;
@@ -484,21 +490,35 @@ async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]
       return { headers, rows: rowsFrom(docs, headers) };
     }
     case "VISITOR_PROFILES": {
-      const docs = (await db.collection("visitor_profiles").limit(5000).get()).docs
-        .sort((a, b) => String(b.data().createdAt?.toDate?.()?.toISOString?.() ?? b.data().createdAt ?? "")
-          .localeCompare(String(a.data().createdAt?.toDate?.()?.toISOString?.() ?? a.data().createdAt ?? "")));
-      const headers = ["id", "name", "preferredMosqueId", "preferredMosqueName", "locale", "consentToSheets", "source", "createdAt", "updatedAt", "preferredMosqueLink"];
-      const rows = docs.map((doc) => {
-        const data = doc.data();
-        const mosqueId = typeof data.preferredMosqueId === "string" ? data.preferredMosqueId : "";
-        return headers.map((key) => {
-          if (key === "id") return doc.id;
-          if (key === "preferredMosqueLink") return mosqueId
-            ? hyperlinkCell(publicMosqueUrl(mosqueId), "Open preferred mosque")
-            : "No preference";
-          return cell(data[key]);
-        });
-      });
+      // Visitor entries live directly in the private visitor worksheet. They
+      // are never mirrored through Firestore.
+      const profiles = await readVisitorProfilesFromSheets(5000);
+      const headers = visitorSheetHeaders();
+      const rows = profiles.map((profile) => visitorSheetRow({
+        id: profile.id,
+        name: profile.name,
+        preferredMosqueId: profile.preferredMosqueId ?? "",
+        preferredMosqueName: profile.preferredMosqueName ?? null,
+        locale: profile.locale,
+        source: profile.source,
+        createdAt: profile.createdAt,
+        updatedAt: profile.updatedAt,
+      }));
+      return { headers, rows };
+    }
+    case "ANNOUNCEMENTS": {
+      const announcements = await readAnnouncementsFromSheets({ includeAll: true });
+      const headers = ANNOUNCEMENT_HEADERS;
+      const rows = announcements.map((item) => directAnnouncementRow({
+        id: item.id,
+        mosqueId: item.mosqueId ?? "",
+        title: item.title,
+        body: item.body,
+        priority: item.priority,
+        status: item.status ?? "published",
+        publishedAt: item.publishedAt,
+        expiresAt: item.expiresAt ?? "",
+      }));
       return { headers, rows };
     }
     case "PRAYER_LOGS": {
@@ -508,7 +528,7 @@ async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]
     }
     case "VERIFICATION": {
       const docs = (await db.collection("zimmedar_requests").limit(5000).get()).docs;
-      const headers = ["id", "fullName", "email", "emailVerified", "authProvider", "mobilePrivate", "mosqueName", "mosqueAddress", "applicantRole", "position", "imamName", "mutawalliName", "status", "reviewedBy", "reviewedAt", "mosqueId", "createdAt", "submitterEmailLink"];
+      const headers = ["id", "fullName", "email", "emailVerified", "authProvider", "mobilePrivate", "mosqueName", "mosqueAddress", "applicantRole", "position", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "status", "reviewedBy", "reviewedAt", "mosqueId", "createdAt", "submitterEmailLink"];
       const rows = docs.map((doc) => {
         const data = doc.data();
         const email = typeof data.email === "string" ? data.email : "";
@@ -523,18 +543,48 @@ async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]
       return { headers, rows };
     }
     case "EVENTS": {
-      const [mosque, global] = await Promise.all([
-        db.collection("mosque_events").limit(5000).get(),
+      const [managerEvents, global] = await Promise.all([
+        readMosqueEventsFromSheets({ includeAll: true }),
         db.collection("global_events").limit(5000).get(),
       ]);
       const headers = ["type", "id", "title", "description", "date", "startTime", "endTime", "venue", "mosqueId", "city", "status", "updatedAt"];
       return {
         headers,
         rows: [
-          ...mosque.docs.map((doc) => headers.map((key) => cell(key === "type" ? "mosque" : key === "id" ? doc.id : doc.data()[key]))),
+          ...managerEvents.map((event) => headers.map((key) => cell(key === "type" ? "mosque" : (event as unknown as Record<string, unknown>)[key]))),
           ...global.docs.map((doc) => headers.map((key) => cell(key === "type" ? "global" : key === "id" ? doc.id : doc.data()[key]))),
         ],
       };
+    }
+    case "MANAGER_EVENTS": {
+      const events = await readMosqueEventsFromSheets({ includeAll: true });
+      const headers = MANAGER_EVENT_HEADERS;
+      return { headers, rows: events.map((event) => directEventRow({
+        id: event.id,
+        mosqueId: event.mosqueId,
+        title: event.title,
+        description: event.description,
+        date: event.date,
+        startTime: event.startTime,
+        endTime: event.endTime,
+        venue: event.venue,
+        status: event.status,
+      })) };
+    }
+    case "MANAGER_ACTIVITY": {
+      const headers = MANAGER_ACTIVITY_HEADERS;
+      const masterId = configuredMasterSpreadsheetId();
+      if (!masterId) return { headers, rows: [] };
+      try {
+        const response = await withRetry(() => sheetsClient().spreadsheets.values.get({
+          spreadsheetId: masterId,
+          range: `${quoteTab("MANAGER_ACTIVITY")}!A2:I`,
+          majorDimension: "ROWS",
+        }));
+        return { headers, rows: response.data.values ?? [] };
+      } catch {
+        return { headers, rows: [] };
+      }
     }
     case "NOTIFICATIONS": {
       const docs = (await db.collection("notification_logs").limit(5000).get()).docs;
@@ -595,14 +645,14 @@ async function writeMosqueData(
   const mosqueSnap = await db.collection("mosques").doc(mosqueId).get();
   if (!mosqueSnap.exists) throw new Error(`Mosque ${mosqueId} was not found.`);
   const mosque = mosqueSnap.data()!;
-  const [scheduleSnap, logSnap, eventSnap, announcementSnap] = await Promise.all([
+  const [scheduleSnap, logSnap, directEvents, directAnnouncements] = await Promise.all([
     db.collection("prayer_times").where("mosqueId", "==", mosqueId).limit(400).get(),
     db.collection("prayer_update_logs").where("mosqueId", "==", mosqueId).limit(1000).get(),
-    db.collection("mosque_events").where("mosqueId", "==", mosqueId).limit(1000).get(),
-    db.collection("announcements").where("mosqueId", "==", mosqueId).limit(1000).get(),
+    readMosqueEventsFromSheets({ mosqueId, includeAll: true }),
+    readAnnouncementsFromSheets({ mosqueId, includeAll: true }),
   ]);
 
-  const profileHeaders = ["id", "name", "address", "locality", "city", "state", "phone", "verified", "active", "zimmedarId", "updatedAt", "publicPage", "mapLink"];
+  const profileHeaders = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "verified", "active", "zimmedarId", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "updatedAt", "publicPage", "mapLink"];
   const lat = typeof mosque.latitude === "number" ? mosque.latitude : null;
   const lng = typeof mosque.longitude === "number" ? mosque.longitude : null;
   const profileRows = [profileHeaders.map((key) => {
@@ -626,8 +676,24 @@ async function writeMosqueData(
     ];
   });
   const logRows = rowsFrom(logSnap.docs, ["id", "date", "oldValues", "newValues", "updatedBy", "createdAt"]);
-  const eventRows = rowsFrom(eventSnap.docs, ["id", "title", "description", "date", "startTime", "endTime", "venue", "status"]);
-  const announcementRows = rowsFrom(announcementSnap.docs, ["id", "title", "body", "priority", "status", "publishedAt"]);
+  const eventRows = directEvents.map((event) => [
+    cell(event.id),
+    cell(event.title),
+    cell(event.description),
+    cell(event.date),
+    cell(event.startTime),
+    cell(event.endTime),
+    cell(event.venue),
+    cell(event.status),
+  ]);
+  const announcementRows = directAnnouncements.map((item) => [
+    cell(item.id),
+    cell(item.title),
+    cell(item.body),
+    cell(item.priority),
+    cell(item.status ?? "published"),
+    cell(item.publishedAt),
+  ]);
 
   if (target.kind === "workbook") {
     await writeTable(sheets, target.spreadsheetId, "Mosque Profile", profileHeaders, profileRows);
@@ -645,6 +711,31 @@ async function writeMosqueData(
     await writeTable(sheets, target.spreadsheetId, `${prefix}_JAMAAT`, ["date", "fajr", "dhuhr", "asr", "maghrib", "isha"], jamaatRows);
     await writeTable(sheets, target.spreadsheetId, `${prefix}_EVENTS`, ["id", "title", "description", "date", "startTime", "endTime", "venue", "status"], eventRows);
     await writeTable(sheets, target.spreadsheetId, `${prefix}_ANNOUNCEMENTS`, ["id", "title", "body", "priority", "status", "publishedAt"], announcementRows);
+  }
+}
+
+/**
+ * Refreshes one mosque's Google Sheets records directly after a verified
+ * manager/admin mutation. This removes the need to queue an approval merely to
+ * make the change appear in the workbook.
+ */
+export async function syncMosqueDirect(mosqueId: string): Promise<boolean> {
+  const db = getFirebaseAdminDb();
+  if (!db || !isSheetsCredentialConfigured() || sheetsCredentialError()) return false;
+  const masterId = configuredMasterSpreadsheetId();
+  const mapping = (await db.collection("mosque_sheets").doc(mosqueId).get()).data();
+  const target: Target | null = typeof mapping?.spreadsheetId === "string"
+    ? { kind: "workbook", spreadsheetId: mapping.spreadsheetId }
+    : masterId
+      ? { kind: "master-tab", spreadsheetId: masterId, tab: `M_${mosqueId}` }
+      : null;
+  if (!target) return false;
+  try {
+    await writeMosqueData(db, sheetsClient(), mosqueId, target);
+    return true;
+  } catch (error) {
+    console.error("Direct mosque Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+    return false;
   }
 }
 
@@ -839,7 +930,7 @@ async function workbookLinks(sheets: SheetsClient, spreadsheetId: string, titles
       description: title.startsWith("M_")
         ? "Mosque profile, published prayer schedules, events and announcements"
         : title === "VISITOR_PROFILES"
-          ? "Private visitor names and preferred mosques (synced with consent)"
+          ? "Compulsory visitor name and favourite mosque · Sheets-only"
           : title === "MANAGER_USERS"
             ? "Mosque Manager accounts, verification status and assignments"
             : "Live Firestore dataset — formatted table with frozen header",
@@ -853,13 +944,13 @@ async function writeMasterDashboard(
   spreadsheetId: string,
   visitorWorkbookId?: string | null,
 ) {
-  const [baseLinks, mosques, verified, managerProfiles, visitors, announcements] = await Promise.all([
+  const [baseLinks, mosques, verified, managerProfiles, visitorCount, publishedAnnouncements] = await Promise.all([
     workbookLinks(sheets, spreadsheetId),
     db.collection("mosques").count().get(),
     db.collection("mosques").where("verified", "==", true).count().get(),
     db.collection("users").where("role", "==", "zimmedar").limit(5000).get(),
-    db.collection("visitor_profiles").count().get(),
-    db.collection("announcements").where("status", "==", "published").count().get(),
+    countVisitorProfilesInSheets(),
+    readAnnouncementsFromSheets({ includeAll: true }).then((items) => items.filter((item) => item.status === "published").length),
   ]);
   const activeManagers = managerProfiles.docs.filter((doc) => doc.data().status === "active").length;
   const separateVisitorWorkbook = visitorWorkbookId && visitorWorkbookId !== spreadsheetId;
@@ -883,8 +974,8 @@ async function writeMasterDashboard(
       { label: "Total mosques", value: mosques.data().count },
       { label: "Verified mosques", value: verified.data().count },
       { label: "Active Mosque Managers", value: activeManagers },
-      { label: "Consented visitor profiles", value: visitors.data().count },
-      { label: "Published announcements", value: announcements.data().count },
+      { label: "Visitor profiles", value: visitorCount },
+      { label: "Published announcements", value: publishedAnnouncements },
     ],
   );
 }
@@ -907,42 +998,31 @@ async function writeSimpleWorkbookDashboard(
 }
 
 export async function syncVisitorProfilesToSheets(): Promise<boolean> {
-  const db = getFirebaseAdminDb();
-  if (!db || !isSheetsCredentialConfigured() || sheetsCredentialError()) return false;
+  if (!isSheetsCredentialConfigured() || sheetsCredentialError()) return false;
   try {
-    const sheets = sheetsClient();
-    const masterId = configuredMasterSpreadsheetId();
-    const visitorWorkbookId = configuredVisitorSpreadsheetId();
-    const registry = (await db.collection("integration_settings").doc("google_sheets").get()).data() ?? {};
-    const registryId = typeof registry.VISITOR_PROFILES === "string"
-      ? registry.VISITOR_PROFILES
-      : typeof registry.VISITORS === "string"
-        ? registry.VISITORS
-        : null;
-    const separateVisitorWorkbook = Boolean(visitorWorkbookId && visitorWorkbookId !== masterId);
-    const target = visitorWorkbookId
-      ? { spreadsheetId: visitorWorkbookId, tab: "VISITOR_PROFILES", separate: separateVisitorWorkbook }
-      : masterId
-        ? { spreadsheetId: masterId, tab: "VISITOR_PROFILES", separate: false }
-        : registryId
-          ? { spreadsheetId: registryId, tab: "Data", separate: true }
-          : null;
+    const target = directVisitorTarget();
     if (!target) return false;
-    const data = await masterData(db, "VISITOR_PROFILES");
-    await writeTable(sheets, target.spreadsheetId, target.tab, data.headers, data.rows);
-    try {
-      if (target.separate) {
-        await writeSimpleWorkbookDashboard(
-          sheets,
-          target.spreadsheetId,
-          "PRIVATE VISITOR PROFILES",
-          "Consent-based local-first visitor reporting",
-        );
-      } else if (masterId) {
-        await writeMasterDashboard(db, sheets, masterId, visitorWorkbookId);
-      }
-    } catch (dashboardError) {
-      console.error("Visitor dashboard refresh failed", dashboardError instanceof Error ? dashboardError.message : "unknown error");
+    const sheets = sheetsClient();
+    const profiles = await readVisitorProfilesFromSheets(5000);
+    const headers = visitorSheetHeaders();
+    const rows = profiles.map((profile) => visitorSheetRow({
+      id: profile.id,
+      name: profile.name,
+      preferredMosqueId: profile.preferredMosqueId ?? "",
+      preferredMosqueName: profile.preferredMosqueName ?? null,
+      locale: profile.locale,
+      source: profile.source,
+      createdAt: profile.createdAt,
+      updatedAt: profile.updatedAt,
+    }));
+    await writeTable(sheets, target.spreadsheetId, target.tab, headers, rows);
+    if (target.separate) {
+      await writeSimpleWorkbookDashboard(
+        sheets,
+        target.spreadsheetId,
+        "PRIVATE VISITOR PROFILES",
+        "Direct visitor entries · stored in Google Sheets, not Firestore",
+      );
     }
     return true;
   } catch (error) {
@@ -951,11 +1031,627 @@ export async function syncVisitorProfilesToSheets(): Promise<boolean> {
   }
 }
 
+type DirectVisitorProfile = {
+  id: string;
+  name: string;
+  preferredMosqueId: string;
+  preferredMosqueName?: string | null;
+  locale?: string;
+  source?: string;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+function directVisitorTarget() {
+  const visitorId = configuredVisitorSpreadsheetId();
+  if (visitorId) return { spreadsheetId: visitorId, tab: "VISITOR_PROFILES", separate: true };
+  const masterId = configuredMasterSpreadsheetId();
+  if (masterId) return { spreadsheetId: masterId, tab: "VISITOR_PROFILES", separate: false };
+  return null;
+}
+
+function visitorSheetHeaders() {
+  return ["id", "name", "preferredMosqueId", "preferredMosqueName", "locale", "source", "createdAt", "updatedAt", "preferredMosqueLink"];
+}
+
+function visitorSheetRow(profile: DirectVisitorProfile): SheetValue[] {
+  const now = new Date().toISOString();
+  return [
+    profile.id,
+    profile.name,
+    profile.preferredMosqueId,
+    profile.preferredMosqueName ?? "Not provided",
+    profile.locale ?? "en",
+    profile.source ?? "web-entry",
+    profile.createdAt ?? now,
+    profile.updatedAt ?? now,
+    profile.preferredMosqueId
+      ? hyperlinkCell(publicMosqueUrl(profile.preferredMosqueId), "Open preferred mosque")
+      : "No preference",
+  ];
+}
+
+/**
+ * Writes a visitor entry directly to the private Google Sheet. This path never
+ * opens Firestore: the service account is used only inside the server route.
+ */
+export async function writeVisitorProfileDirect(profile: DirectVisitorProfile): Promise<{ spreadsheetId: string; tab: string; row: number }> {
+  const target = directVisitorTarget();
+  if (!target) {
+    throw new SheetsSyncError(
+      "The visitor Google Sheet is not configured. Set GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID or GOOGLE_SHEETS_MASTER_SPREADSHEET_ID on the server.",
+      503,
+    );
+  }
+  const sheets = sheetsClient();
+  const headers = visitorSheetHeaders();
+  const displayHeaders = headers.map(humanizeHeader);
+  const sheetId = await ensureTab(sheets, target.spreadsheetId, target.tab, displayHeaders, 100);
+  const existing = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:I`,
+    majorDimension: "ROWS",
+  }));
+  const existingRows = existing.data.values ?? [];
+  const existingIndex = existingRows.findIndex((row) => String(row[0]) === profile.id);
+  const existingRow = existingIndex >= 0 ? existingRows[existingIndex] : null;
+  const row = visitorSheetRow({
+    ...profile,
+    preferredMosqueName: profile.preferredMosqueName || (existingRow ? String(existingRow[3] ?? "") : null),
+    createdAt: profile.createdAt ?? (existingRow ? String(existingRow[6] ?? "") : undefined),
+    updatedAt: new Date().toISOString(),
+  });
+  let rowNumber: number;
+  if (existingIndex >= 0) {
+    rowNumber = existingIndex + 2;
+    await withRetry(() => sheets.spreadsheets.values.update({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A${rowNumber}`,
+      valueInputOption: "USER_ENTERED",
+      requestBody: { values: [row] },
+    }));
+  } else {
+    const response = await withRetry(() => sheets.spreadsheets.values.append({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A:A`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values: [row] },
+    }));
+    const updatedRange = response.data.updates?.updatedRange ?? "";
+    const match = updatedRange.match(/!A(\d+)/);
+    rowNumber = match ? Number(match[1]) : existingRows.length + 2;
+  }
+  if (existingIndex < 0) {
+    try {
+      await formatTable(sheets, target.spreadsheetId, sheetId, displayHeaders, Math.max(rowNumber - 1, 1));
+      if (target.separate) {
+        await writeSimpleWorkbookDashboard(
+          sheets,
+          target.spreadsheetId,
+          "PRIVATE VISITOR PROFILES",
+          "Direct visitor entries · stored in Google Sheets, not Firestore",
+        );
+      }
+    } catch (dashboardError) {
+      console.error("Visitor sheet formatting failed", dashboardError instanceof Error ? dashboardError.message : "unknown error");
+    }
+  }
+  return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
+}
+
+export async function readVisitorProfilesFromSheets(limit = 1000): Promise<VisitorProfile[]> {
+  try {
+    const target = directVisitorTarget();
+    if (!target) return [];
+    const sheets = sheetsClient();
+    const headers = visitorSheetHeaders();
+    const response = await withRetry(() => sheets.spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A2:Z`,
+      majorDimension: "ROWS",
+    }));
+    return (response.data.values ?? []).slice(0, limit).map((row) => ({
+      id: String(row[headers.indexOf("id")] ?? ""),
+      name: String(row[headers.indexOf("name")] ?? ""),
+      preferredMosqueId: String(row[headers.indexOf("preferredMosqueId")] ?? "") || undefined,
+      preferredMosqueName: String(row[headers.indexOf("preferredMosqueName")] ?? "") || undefined,
+      locale: ["en", "hi", "ur"].includes(String(row[headers.indexOf("locale")])) ? String(row[headers.indexOf("locale")]) as "en" | "hi" | "ur" : "en",
+      source: String(row[headers.indexOf("source")] ?? "") || undefined,
+      createdAt: String(row[headers.indexOf("createdAt")] ?? "") || undefined,
+      updatedAt: String(row[headers.indexOf("updatedAt")] ?? "") || undefined,
+    })).filter((profile) => profile.id && profile.name);
+  } catch (error) {
+    console.error("Unable to read visitor sheet", error instanceof Error ? error.message : "unknown error");
+    return [];
+  }
+}
+
+export async function deleteVisitorProfileFromSheets(id: string): Promise<boolean> {
+  const target = directVisitorTarget();
+  if (!target) return false;
+  const sheets = sheetsClient();
+  const metadata = await withRetry(() => sheets.spreadsheets.get({
+    spreadsheetId: target.spreadsheetId,
+    fields: "sheets.properties(sheetId,title)",
+  }));
+  const sheetId = metadata.data.sheets?.find((sheet) => sheet.properties?.title === target.tab)?.properties?.sheetId;
+  if (sheetId == null) return false;
+  const response = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:A`,
+    majorDimension: "COLUMNS",
+  }));
+  const ids = response.data.values?.[0] ?? [];
+  const index = ids.findIndex((value) => String(value) === id);
+  if (index < 0) return false;
+  await withRetry(() => sheets.spreadsheets.batchUpdate({
+    spreadsheetId: target.spreadsheetId,
+    requestBody: {
+      requests: [{
+        deleteDimension: {
+          range: { sheetId, dimension: "ROWS", startIndex: index + 1, endIndex: index + 2 },
+        },
+      }],
+    },
+  }));
+  return true;
+}
+
+export async function countVisitorProfilesInSheets(): Promise<number> {
+  try {
+    const target = directVisitorTarget();
+    if (!target) return 0;
+    const sheets = sheetsClient();
+    const response = await withRetry(() => sheets.spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A2:A`,
+      majorDimension: "COLUMNS",
+    }));
+    return response.data.values?.[0]?.filter(Boolean).length ?? 0;
+  } catch {
+    return 0;
+  }
+}
+
+
+const ANNOUNCEMENT_HEADERS = [
+  "id",
+  "mosqueId",
+  "title",
+  "body",
+  "priority",
+  "status",
+  "publishedAt",
+  "expiresAt",
+  "createdBy",
+  "createdAt",
+  "updatedAt",
+];
+
+const MANAGER_ACTIVITY_HEADERS = [
+  "id",
+  "timestamp",
+  "actorId",
+  "actorName",
+  "mosqueId",
+  "action",
+  "targetType",
+  "targetId",
+  "details",
+];
+
+export interface DirectAnnouncementInput {
+  id: string;
+  mosqueId?: string | null;
+  title: string;
+  body: string;
+  priority: "normal" | "important" | "emergency";
+  status: "published" | "draft" | "archived";
+  publishedAt: string;
+  expiresAt?: string | null;
+  createdBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+function directMasterTarget(tab: string) {
+  const spreadsheetId = configuredMasterSpreadsheetId();
+  if (!spreadsheetId) {
+    throw new SheetsSyncError(
+      "The operational Google Sheet is not configured. Set GOOGLE_SHEETS_MASTER_SPREADSHEET_ID on the server.",
+      503,
+    );
+  }
+  return { spreadsheetId, tab };
+}
+
+function directAnnouncementRow(input: DirectAnnouncementInput): SheetValue[] {
+  return [
+    input.id,
+    input.mosqueId ?? "",
+    input.title,
+    input.body,
+    input.priority,
+    input.status,
+    input.publishedAt,
+    input.expiresAt ?? "",
+    input.createdBy ?? "",
+    input.createdAt ?? input.publishedAt,
+    input.updatedAt ?? input.publishedAt,
+  ];
+}
+
+function announcementFromRow(row: unknown[]): Announcement | null {
+  const value = (index: number) => String(row[index] ?? "").trim();
+  const id = value(ANNOUNCEMENT_HEADERS.indexOf("id"));
+  const title = value(ANNOUNCEMENT_HEADERS.indexOf("title"));
+  if (!id || !title) return null;
+  const priority = value(ANNOUNCEMENT_HEADERS.indexOf("priority"));
+  const status = value(ANNOUNCEMENT_HEADERS.indexOf("status"));
+  return {
+    id,
+    ...(value(ANNOUNCEMENT_HEADERS.indexOf("mosqueId")) ? { mosqueId: value(ANNOUNCEMENT_HEADERS.indexOf("mosqueId")) } : {}),
+    title,
+    body: value(ANNOUNCEMENT_HEADERS.indexOf("body")),
+    priority: priority === "important" || priority === "emergency" ? priority : "normal",
+    status: status === "draft" || status === "archived" ? status : "published",
+    publishedAt: value(ANNOUNCEMENT_HEADERS.indexOf("publishedAt")) || new Date(0).toISOString(),
+    ...(value(ANNOUNCEMENT_HEADERS.indexOf("expiresAt")) ? { expiresAt: value(ANNOUNCEMENT_HEADERS.indexOf("expiresAt")) } : {}),
+    ...(value(ANNOUNCEMENT_HEADERS.indexOf("createdBy")) ? { createdBy: value(ANNOUNCEMENT_HEADERS.indexOf("createdBy")) } : {}),
+    ...(value(ANNOUNCEMENT_HEADERS.indexOf("createdAt")) ? { createdAt: value(ANNOUNCEMENT_HEADERS.indexOf("createdAt")) } : {}),
+    ...(value(ANNOUNCEMENT_HEADERS.indexOf("updatedAt")) ? { updatedAt: value(ANNOUNCEMENT_HEADERS.indexOf("updatedAt")) } : {}),
+  };
+}
+
+/**
+ * Writes manager/admin announcements straight to the operational workbook.
+ * No Firestore announcement document, sync queue or approval record is created.
+ */
+export async function writeAnnouncementDirect(input: DirectAnnouncementInput): Promise<{ spreadsheetId: string; tab: string; row: number }> {
+  const target = directMasterTarget("ANNOUNCEMENTS");
+  const sheets = sheetsClient();
+  const displayHeaders = ANNOUNCEMENT_HEADERS.map(humanizeHeader);
+  const sheetId = await ensureTab(sheets, target.spreadsheetId, target.tab, displayHeaders, 100);
+  const existing = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:A`,
+    majorDimension: "COLUMNS",
+  }));
+  const ids = existing.data.values?.[0] ?? [];
+  const index = ids.findIndex((value) => String(value) === input.id);
+  const row = directAnnouncementRow(input);
+  let rowNumber: number;
+  if (index >= 0) {
+    rowNumber = index + 2;
+    await withRetry(() => sheets.spreadsheets.values.update({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A${rowNumber}`,
+      valueInputOption: "USER_ENTERED",
+      requestBody: { values: [row] },
+    }));
+  } else {
+    const response = await withRetry(() => sheets.spreadsheets.values.append({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A:A`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values: [row] },
+    }));
+    const match = (response.data.updates?.updatedRange ?? "").match(/!A(\d+)/);
+    rowNumber = match ? Number(match[1]) : ids.length + 2;
+  }
+  if (sheetId != null) {
+    try {
+      await formatTable(sheets, target.spreadsheetId, sheetId, displayHeaders, Math.max(rowNumber - 1, 1));
+    } catch (error) {
+      console.error("Announcement sheet formatting failed", error instanceof Error ? error.message : "unknown error");
+    }
+  }
+  return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
+}
+
+export async function readAnnouncementsFromSheets(options: { mosqueId?: string; includeAll?: boolean; strict?: boolean } = {}): Promise<Announcement[]> {
+  try {
+    const target = directMasterTarget("ANNOUNCEMENTS");
+    const sheets = sheetsClient();
+    const response = await withRetry(() => sheets.spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A2:K`,
+      majorDimension: "ROWS",
+    }));
+    const now = Date.now();
+    return (response.data.values ?? [])
+      .map((row) => announcementFromRow(row))
+      .filter((item): item is Announcement => Boolean(item))
+      .filter((item) => options.includeAll || (
+        item.status === "published"
+        && (!item.expiresAt || new Date(item.expiresAt).getTime() > now)
+      ))
+      .filter((item) => !options.mosqueId || item.mosqueId === options.mosqueId)
+      .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
+  } catch (error) {
+    console.error("Unable to read announcements from Google Sheets", error instanceof Error ? error.message : "unknown error");
+    if (options.strict) throw error;
+    return [];
+  }
+}
+
+export async function updateAnnouncementStatusDirect(id: string, status: "published" | "draft" | "archived"): Promise<boolean> {
+  const target = directMasterTarget("ANNOUNCEMENTS");
+  const sheets = sheetsClient();
+  const response = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:A`,
+    majorDimension: "COLUMNS",
+  }));
+  const ids = response.data.values?.[0] ?? [];
+  const index = ids.findIndex((value) => String(value) === id);
+  if (index < 0) return false;
+  const rowNumber = index + 2;
+  const now = new Date().toISOString();
+  // Update only the status/publish/update cells so audit columns written by
+  // the manager remain intact.
+  const data: { range: string; values: SheetValue[][] }[] = [
+    { range: `${quoteTab(target.tab)}!F${rowNumber}`, values: [[status]] },
+    { range: `${quoteTab(target.tab)}!K${rowNumber}`, values: [[now]] },
+  ];
+  if (status === "published") {
+    data.push({ range: `${quoteTab(target.tab)}!G${rowNumber}`, values: [[now]] });
+  }
+  await withRetry(() => sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId: target.spreadsheetId,
+    requestBody: { valueInputOption: "USER_ENTERED", data },
+  }));
+  return true;
+}
+
+
+/** Deletes one manager-owned row from a direct operational worksheet. */
+async function deleteDirectRow(tab: "ANNOUNCEMENTS" | "MANAGER_EVENTS", id: string): Promise<boolean> {
+  const target = directMasterTarget(tab);
+  const sheets = sheetsClient();
+  const metadata = await withRetry(() => sheets.spreadsheets.get({
+    spreadsheetId: target.spreadsheetId,
+    fields: "sheets.properties(sheetId,title)",
+  }));
+  const sheetId = metadata.data.sheets
+    ?.find((sheet) => sheet.properties?.title === target.tab)
+    ?.properties?.sheetId;
+  if (sheetId == null) return false;
+  const response = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:A`,
+    majorDimension: "COLUMNS",
+  }));
+  const ids = response.data.values?.[0] ?? [];
+  const index = ids.findIndex((value) => String(value) === id);
+  if (index < 0) return false;
+  await withRetry(() => sheets.spreadsheets.batchUpdate({
+    spreadsheetId: target.spreadsheetId,
+    requestBody: {
+      requests: [{
+        deleteDimension: {
+          range: { sheetId, dimension: "ROWS", startIndex: index + 1, endIndex: index + 2 },
+        },
+      }],
+    },
+  }));
+  return true;
+}
+
+export async function deleteAnnouncementDirect(id: string): Promise<boolean> {
+  return deleteDirectRow("ANNOUNCEMENTS", id);
+}
+
+/** Appends an audit record for direct-to-Sheets manager actions. */
+export async function recordManagerActivityDirect(input: {
+  actorId: string;
+  actorName?: string | null;
+  mosqueId: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details?: unknown;
+}): Promise<void> {
+  try {
+    const target = directMasterTarget("MANAGER_ACTIVITY");
+    const sheets = sheetsClient();
+    const displayHeaders = MANAGER_ACTIVITY_HEADERS.map(humanizeHeader);
+    await ensureTab(sheets, target.spreadsheetId, target.tab, displayHeaders, 100);
+    await withRetry(() => sheets.spreadsheets.values.append({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A:A`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: {
+        values: [[
+          `activity-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          new Date().toISOString(),
+          input.actorId,
+          input.actorName ?? "",
+          input.mosqueId,
+          input.action,
+          input.targetType,
+          input.targetId,
+          input.details == null ? "" : JSON.stringify(input.details),
+        ]],
+      },
+    }));
+  } catch (error) {
+    // The announcement write is already durable; report the audit mirror
+    // failure in server logs rather than returning a false publication failure.
+    console.error("Manager activity sheet write failed", error instanceof Error ? error.message : "unknown error");
+  }
+}
+
+
+const MANAGER_EVENT_HEADERS = [
+  "id",
+  "mosqueId",
+  "title",
+  "description",
+  "date",
+  "startTime",
+  "endTime",
+  "venue",
+  "status",
+  "createdBy",
+  "createdAt",
+  "updatedAt",
+];
+
+export interface DirectMosqueEventInput {
+  id: string;
+  mosqueId: string;
+  title: string;
+  description: string;
+  date: string;
+  startTime: string;
+  endTime?: string | null;
+  venue: string;
+  status: "published" | "draft" | "archived";
+  createdBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+function directEventRow(input: DirectMosqueEventInput): SheetValue[] {
+  const now = new Date().toISOString();
+  return [
+    input.id,
+    input.mosqueId,
+    input.title,
+    input.description,
+    input.date,
+    input.startTime,
+    input.endTime ?? "",
+    input.venue,
+    input.status,
+    input.createdBy ?? "",
+    input.createdAt ?? now,
+    input.updatedAt ?? now,
+  ];
+}
+
+function eventFromRow(row: unknown[]): MosqueEvent | null {
+  const value = (index: number) => String(row[index] ?? "").trim();
+  const id = value(MANAGER_EVENT_HEADERS.indexOf("id"));
+  const mosqueId = value(MANAGER_EVENT_HEADERS.indexOf("mosqueId"));
+  const title = value(MANAGER_EVENT_HEADERS.indexOf("title"));
+  if (!id || !mosqueId || !title) return null;
+  const status = value(MANAGER_EVENT_HEADERS.indexOf("status"));
+  return {
+    id,
+    mosqueId,
+    title,
+    description: value(MANAGER_EVENT_HEADERS.indexOf("description")),
+    date: value(MANAGER_EVENT_HEADERS.indexOf("date")),
+    startTime: value(MANAGER_EVENT_HEADERS.indexOf("startTime")),
+    ...(value(MANAGER_EVENT_HEADERS.indexOf("endTime")) ? { endTime: value(MANAGER_EVENT_HEADERS.indexOf("endTime")) } : {}),
+    venue: value(MANAGER_EVENT_HEADERS.indexOf("venue")),
+    status: status === "draft" || status === "archived" ? status : "published",
+  };
+}
+
+/** Writes manager-owned mosque events directly to Google Sheets. */
+export async function writeMosqueEventDirect(input: DirectMosqueEventInput) {
+  const target = directMasterTarget("MANAGER_EVENTS");
+  const sheets = sheetsClient();
+  const headers = MANAGER_EVENT_HEADERS;
+  const displayHeaders = headers.map(humanizeHeader);
+  const sheetId = await ensureTab(sheets, target.spreadsheetId, target.tab, displayHeaders, 100);
+  const response = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:L`,
+    majorDimension: "ROWS",
+  }));
+  const rows = response.data.values ?? [];
+  const index = rows.findIndex((row) => String(row[0]) === input.id);
+  const row = directEventRow(input);
+  let rowNumber: number;
+  if (index >= 0) {
+    rowNumber = index + 2;
+    await withRetry(() => sheets.spreadsheets.values.update({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A${rowNumber}`,
+      valueInputOption: "USER_ENTERED",
+      requestBody: { values: [row] },
+    }));
+  } else {
+    const appended = await withRetry(() => sheets.spreadsheets.values.append({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A:A`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values: [row] },
+    }));
+    const match = (appended.data.updates?.updatedRange ?? "").match(/!A(\d+)/);
+    rowNumber = match ? Number(match[1]) : rows.length + 2;
+  }
+  if (index < 0 && sheetId != null) {
+    try {
+      await formatTable(sheets, target.spreadsheetId, sheetId, displayHeaders, Math.max(rowNumber - 1, 1));
+    } catch (error) {
+      console.error("Event sheet formatting failed", error instanceof Error ? error.message : "unknown error");
+    }
+  }
+  return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
+}
+
+export async function readMosqueEventsFromSheets(options: { mosqueId?: string; includeAll?: boolean; strict?: boolean } = {}) {
+  try {
+    const target = directMasterTarget("MANAGER_EVENTS");
+    const sheets = sheetsClient();
+    const response = await withRetry(() => sheets.spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A2:L`,
+      majorDimension: "ROWS",
+    }));
+    return (response.data.values ?? [])
+      .map((row) => eventFromRow(row))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      .filter((item) => options.includeAll || item.status === "published")
+      .filter((item) => !options.mosqueId || item.mosqueId === options.mosqueId)
+      .sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
+  } catch (error) {
+    console.error("Unable to read manager events from Google Sheets", error instanceof Error ? error.message : "unknown error");
+    if (options.strict) throw error;
+    return [];
+  }
+}
+
+export async function updateMosqueEventStatusDirect(id: string, status: "published" | "draft" | "archived"): Promise<boolean> {
+  const target = directMasterTarget("MANAGER_EVENTS");
+  const sheets = sheetsClient();
+  const response = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:A`,
+    majorDimension: "COLUMNS",
+  }));
+  const ids = response.data.values?.[0] ?? [];
+  const index = ids.findIndex((value) => String(value) === id);
+  if (index < 0) return false;
+  const rowNumber = index + 2;
+  await withRetry(() => sheets.spreadsheets.values.batchUpdate({
+    spreadsheetId: target.spreadsheetId,
+    requestBody: {
+      valueInputOption: "USER_ENTERED",
+      data: [
+        { range: `${quoteTab(target.tab)}!I${rowNumber}`, values: [[status]] },
+        { range: `${quoteTab(target.tab)}!L${rowNumber}`, values: [[new Date().toISOString()]] },
+      ],
+    },
+  }));
+  return true;
+}
+
+export async function deleteMosqueEventDirect(id: string): Promise<boolean> {
+  return deleteDirectRow("MANAGER_EVENTS", id);
+}
+
 export async function getVisitorProfiles(): Promise<VisitorProfile[]> {
-  const db = getFirebaseAdminDb();
-  if (!db) return [];
-  const snapshot = await db.collection("visitor_profiles").limit(1000).get();
-  return snapshot.docs.map((doc) => serializeRecord({ id: doc.id, ...doc.data() }) as VisitorProfile);
+  return readVisitorProfilesFromSheets(1000);
 }
 
 function configuredSpreadsheetId(raw: string | undefined, environmentName: string) {
@@ -992,10 +1688,10 @@ export function configuredMasterSpreadsheetId() {
 }
 
 /**
- * Optional separate workbook for consent-based visitor profiles. This keeps
- * private visitor reporting out of the operational master workbook when the
- * owner configures it. GOOGLE_SHEETS_USERS_SPREADSHEET_ID is accepted as a
- * backwards-compatible alias.
+ * Optional separate workbook for compulsory visitor name/favourite-mosque
+ * entries. This keeps private visitor reporting out of the operational master
+ * workbook when the owner configures it. GOOGLE_SHEETS_USERS_SPREADSHEET_ID is
+ * accepted as a backwards-compatible alias.
  */
 export function configuredVisitorSpreadsheetId() {
   const primary = process.env.GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID;
@@ -1158,7 +1854,7 @@ export async function syncGoogleSheets(actorId: string, actor?: { email?: string
             sheets,
             target.spreadsheetId,
             "PRIVATE VISITOR PROFILES",
-            "Consent-based local-first visitor reporting",
+            "Direct visitor entries · stored in Google Sheets, not Firestore",
           );
         } else if (target.kind === "workbook") {
           await writeSimpleWorkbookDashboard(sheets, target.spreadsheetId, name, "Private reporting workbook");

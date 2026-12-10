@@ -12,10 +12,10 @@ import { CITY } from "./data";
 import { calculateMoradabadPrayers, dateFromKey, dateKeyInMoradabad } from "./prayer";
 import { isFirebaseConfigured, publicFirebaseConfig } from "./env";
 import { getFirebaseAdminDb } from "./firebase-admin";
+import { unstable_cache } from "next/cache";
+import { readAnnouncementsFromSheets, readMosqueEventsFromSheets } from "./google-sheets";
 import {
-  announcementSchema,
   globalEventSchema,
-  mosqueEventSchema,
   mosqueSchema,
   prayerScheduleSchema,
 } from "./schemas";
@@ -153,7 +153,7 @@ async function firestoreFetch(path: string) {
   return response.json();
 }
 
-async function adminDocuments(collection: string, filters: RestFilter[]) {
+async function adminDocuments(collection: string, filters: RestFilter[], strict = false) {
   const db = getFirebaseAdminDb();
   if (!db) return null;
   try {
@@ -163,6 +163,7 @@ async function adminDocuments(collection: string, filters: RestFilter[]) {
     return snap.docs.map((doc) => ({ id: doc.id, data: normalize(doc.data()) as Record<string, unknown> }));
   } catch (error) {
     console.error(`Unable to read ${collection} with Admin SDK:`, error instanceof Error ? error.message : "unknown error");
+    if (strict) throw error;
     return null;
   }
 }
@@ -184,10 +185,11 @@ async function listCollection<T extends ZodTypeAny>(
   collection: string,
   schema: T,
   filters: RestFilter[] = [],
+  strict = false,
 ): Promise<z.infer<T>[]> {
   if (!isFirebaseConfigured && !getFirebaseAdminDb()) return [];
   try {
-    const admin = await adminDocuments(collection, filters);
+    const admin = await adminDocuments(collection, filters, strict);
     if (admin) {
       return admin.flatMap(({ id, data }) => {
         const parsed = parseDocument(schema, { id, ...data }, `${collection}/${id}`);
@@ -207,6 +209,7 @@ async function listCollection<T extends ZodTypeAny>(
     });
   } catch (error) {
     console.error(`Unable to read ${collection}:`, error instanceof Error ? error.message : "unknown error");
+    if (strict) throw error;
     return [];
   }
 }
@@ -238,18 +241,58 @@ function isCurrentOrUpcoming(date: string, today = dateKeyInMoradabad()) {
   return date >= today;
 }
 
-export async function getMosques(): Promise<Mosque[]> {
+async function loadMosqueDirectory(): Promise<Mosque[]> {
   const mosques = (await listCollection("mosques", mosqueSchema, [
     { field: "active", value: true },
     { field: "verified", value: true },
-  ])) as Mosque[];
+  ], true)) as Mosque[];
   return mosques
     .filter((mosque) => mosque.active && mosque.verified)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/**
+ * The approved mosque directory is a persistent, long-lived server snapshot.
+ * Public pages do not query the mosque collection on every visit: privileged
+ * mosque writes invalidate the `mosques` tag and the in-process snapshot
+ * immediately, while the weekly timer is only a safety refresh. The last
+ * successful non-empty snapshot remains available if a later refresh fails.
+ */
+const cachedMosqueDirectory = unstable_cache(
+  loadMosqueDirectory,
+  ["public-mosque-directory-v2"],
+  { revalidate: 7 * 24 * 60 * 60, tags: ["mosques"] },
+);
+let mosqueMemorySnapshot: { expiresAt: number; rows: Mosque[] } | null = null;
+const MOSQUE_MEMORY_TTL_MS = 60 * 60 * 1000;
+
+export async function getMosques(): Promise<Mosque[]> {
+  const now = Date.now();
+  if (mosqueMemorySnapshot && mosqueMemorySnapshot.expiresAt > now) {
+    return mosqueMemorySnapshot.rows;
+  }
+  try {
+    const rows = process.env.NODE_ENV === "test"
+      ? await loadMosqueDirectory()
+      : await cachedMosqueDirectory();
+    if (rows.length > 0 || !mosqueMemorySnapshot) {
+      mosqueMemorySnapshot = { expiresAt: now + MOSQUE_MEMORY_TTL_MS, rows };
+    }
+    return rows.length > 0 || !mosqueMemorySnapshot ? rows : mosqueMemorySnapshot.rows;
+  } catch (error) {
+    console.error("Unable to refresh the cached mosque directory", error instanceof Error ? error.message : "unknown error");
+    return mosqueMemorySnapshot?.rows ?? [];
+  }
+}
+
+export function clearPublicDataCaches() {
+  mosqueMemorySnapshot = null;
+  announcementMemorySnapshot = null;
+  mosqueEventMemorySnapshot = null;
+}
+
 export async function getMosque(id: string): Promise<Mosque | null> {
-  const mosque = (await getDocument(`mosques/${encodeURIComponent(id)}`, mosqueSchema)) as Mosque | null;
+  const mosque = (await getMosques()).find((item) => item.id === id);
   return mosque?.active && mosque.verified ? mosque : null;
 }
 
@@ -271,10 +314,32 @@ export async function getSchedule(
   );
 }
 
+let mosqueEventMemorySnapshot: { expiresAt: number; rows: MosqueEvent[] } | null = null;
+const EVENT_MEMORY_TTL_MS = 60 * 1000;
+
+const cachedMosqueEvents = unstable_cache(
+  async () => readMosqueEventsFromSheets({ includeAll: true, strict: true }),
+  ["public-mosque-events-v1"],
+  { revalidate: 5 * 60, tags: ["events"] },
+);
+
 export async function getMosqueEvents(mosqueId?: string): Promise<MosqueEvent[]> {
-  const filters: RestFilter[] = [{ field: "status", value: "published" }];
-  if (mosqueId) filters.push({ field: "mosqueId", value: mosqueId });
-  const events = (await listCollection("mosque_events", mosqueEventSchema, filters)) as MosqueEvent[];
+  const now = Date.now();
+  let events: MosqueEvent[];
+  if (mosqueEventMemorySnapshot && mosqueEventMemorySnapshot.expiresAt > now) {
+    events = mosqueEventMemorySnapshot.rows;
+  } else {
+    try {
+      const rows = process.env.NODE_ENV === "test"
+        ? await readMosqueEventsFromSheets({ includeAll: true, strict: true })
+        : await cachedMosqueEvents();
+      events = rows as MosqueEvent[];
+      mosqueEventMemorySnapshot = { expiresAt: now + EVENT_MEMORY_TTL_MS, rows: events };
+    } catch (error) {
+      console.error("Unable to refresh mosque events from Google Sheets", error instanceof Error ? error.message : "unknown error");
+      events = mosqueEventMemorySnapshot?.rows ?? [];
+    }
+  }
   return events
     .filter(
       (event) =>
@@ -305,12 +370,35 @@ function visibleAnnouncement(item: Announcement, now: number) {
     && (!item.expiresAt || new Date(item.expiresAt).getTime() > now);
 }
 
+let announcementMemorySnapshot: { expiresAt: number; rows: Announcement[] } | null = null;
+const ANNOUNCEMENT_MEMORY_TTL_MS = 60 * 1000;
+
+const cachedAnnouncements = unstable_cache(
+  async () => readAnnouncementsFromSheets({ includeAll: true, strict: true }),
+  ["public-announcements-v1"],
+  { revalidate: 5 * 60, tags: ["announcements"] },
+);
+
+async function allPublicAnnouncements() {
+  const now = Date.now();
+  if (announcementMemorySnapshot && announcementMemorySnapshot.expiresAt > now) {
+    return announcementMemorySnapshot.rows;
+  }
+  try {
+    const rows = process.env.NODE_ENV === "test"
+      ? await readAnnouncementsFromSheets({ includeAll: true, strict: true })
+      : await cachedAnnouncements();
+    announcementMemorySnapshot = { expiresAt: now + ANNOUNCEMENT_MEMORY_TTL_MS, rows };
+    return rows;
+  } catch (error) {
+    console.error("Unable to refresh announcements from Google Sheets", error instanceof Error ? error.message : "unknown error");
+    return announcementMemorySnapshot?.rows ?? [];
+  }
+}
+
 export async function getAnnouncements(mosqueId?: string): Promise<Announcement[]> {
   const now = Date.now();
-  const filters: RestFilter[] = [{ field: "status", value: "published" }];
-  if (mosqueId) filters.push({ field: "mosqueId", value: mosqueId });
-  const announcements = (await listCollection("announcements", announcementSchema, filters)) as Announcement[];
-  return announcements
+  return (await allPublicAnnouncements())
     .filter(
       (item) =>
         visibleAnnouncement(item, now) &&
@@ -322,10 +410,7 @@ export async function getAnnouncements(mosqueId?: string): Promise<Announcement[
 /** City-wide announcements deliberately have no mosqueId. */
 export async function getCityAnnouncements(): Promise<Announcement[]> {
   const now = Date.now();
-  const announcements = (await listCollection("announcements", announcementSchema, [
-    { field: "status", value: "published" },
-  ])) as Announcement[];
-  return announcements
+  return (await allPublicAnnouncements())
     .filter((item) => visibleAnnouncement(item, now) && !item.mosqueId)
     .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
 }

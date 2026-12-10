@@ -231,6 +231,14 @@ export async function POST(request: Request) {
           city: data.city ?? "Moradabad",
           state: data.state ?? "Uttar Pradesh",
           phone: data.mosqueOfficialPhone ?? null,
+          imamName: data.imamName ?? null,
+          mutawalliName: data.mutawalliName ?? null,
+          maktabAvailable: data.maktabAvailable === true,
+          maktabDetails: data.maktabDetails ?? null,
+          janazahAvailable: data.janazahAvailable === true,
+          charpaiAvailable: data.charpaiAvailable === true,
+          charpaiCount: typeof data.charpaiCount === "number" ? data.charpaiCount : null,
+          facilities: Array.isArray(data.facilities) ? data.facilities : [],
           verified: true,
           active: true,
           zimmedarId: ownerUid,
@@ -314,6 +322,8 @@ export async function POST(request: Request) {
 
     if (decision === "approved" && mosqueId) {
       await auth.setCustomUserClaims(ownerUid, { role: "zimmedar", mosqueId });
+      const { syncMosqueDirect } = await import("@/lib/google-sheets");
+      await syncMosqueDirect(mosqueId);
     }
 
     return jsonResponse({ success: true, status: decision, mosqueId });

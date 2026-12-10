@@ -2,127 +2,82 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
-  const mosqueGet = vi.fn();
-  const profileGet = vi.fn();
-  const profileSet = vi.fn();
-  const profileDelete = vi.fn();
-  const queueSet = vi.fn();
-  const queueDelete = vi.fn();
-  const auditAdd = vi.fn();
-  const db = {
-    collection: vi.fn((name: string) => ({
-      doc: vi.fn(() => ({
-        get: name === "mosques" ? mosqueGet : profileGet,
-        set: name === "visitor_profiles" ? profileSet : queueSet,
-        delete: name === "visitor_profiles" ? profileDelete : queueDelete,
-      })),
-      add: auditAdd,
-    })),
-  };
+  class SheetsSyncError extends Error {
+    constructor(message: string, readonly status: number) { super(message); }
+  }
   return {
-    db,
-    mosqueGet,
-    profileGet,
-    profileSet,
-    profileDelete,
-    queueSet,
-    queueDelete,
-    auditAdd,
-    sheetsSync: vi.fn(),
+    SheetsSyncError,
+    writeVisitorProfileDirect: vi.fn(),
+    deleteVisitorProfileFromSheets: vi.fn(),
   };
 });
 
-vi.mock("firebase-admin/firestore", () => ({
-  FieldValue: { serverTimestamp: () => "server-time" },
-}));
-vi.mock("@/lib/firebase-admin", () => ({
-  getFirebaseAdminDb: () => mocks.db,
-}));
-vi.mock("@/lib/google-sheets", () => ({
-  syncVisitorProfilesToSheets: mocks.sheetsSync,
-}));
+vi.mock("@/lib/google-sheets", () => mocks);
 
 import { DELETE, POST } from "@/app/api/visitor-profile/route";
 
-function post(body: unknown) {
+function post(body: unknown, method = "POST") {
   return new Request("https://mcm.example/api/visitor-profile", {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json", Origin: "https://mcm.example", Host: "mcm.example" },
     body: JSON.stringify(body),
   });
 }
 
-describe("consented visitor profile sync", () => {
+describe("Sheets-only visitor profile route", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.mosqueGet.mockResolvedValue({
-      exists: true,
-      data: () => ({ name: "Jama Masjid", active: true, verified: true }),
-    });
-    mocks.profileGet.mockResolvedValue({ exists: false, data: () => undefined });
-    mocks.profileSet.mockResolvedValue(undefined);
-    mocks.profileDelete.mockResolvedValue(undefined);
-    mocks.queueSet.mockResolvedValue(undefined);
-    mocks.queueDelete.mockResolvedValue(undefined);
-    mocks.auditAdd.mockResolvedValue(undefined);
-    mocks.sheetsSync.mockResolvedValue(true);
+    mocks.writeVisitorProfileDirect.mockResolvedValue({ spreadsheetId: "sheet-id", tab: "Private Visitor Profiles", row: 2 });
+    mocks.deleteVisitorProfileFromSheets.mockResolvedValue(true);
   });
 
-  it("stores only the consented name and mosque preference, then syncs", async () => {
+  it("writes the compulsory name and favourite mosque directly to the private sheet", async () => {
     const response = await POST(post({
       id: "123e4567-e89b-12d3-a456-426614174000",
-      name: "Ahmed Khan",
-      preferredMosqueId: "mcm-mbd-test",
-      locale: "en",
-      consentToSheets: true,
-    }));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true });
-    const profile = mocks.profileSet.mock.calls[0][0];
-    expect(profile).toMatchObject({
       name: "Ahmed Khan",
       preferredMosqueId: "mcm-mbd-test",
       preferredMosqueName: "Jama Masjid",
-      consentToSheets: true,
-    });
-    expect(profile).not.toHaveProperty("email");
-    expect(profile).not.toHaveProperty("mobilePrivate");
-    expect(mocks.sheetsSync).toHaveBeenCalled();
-  });
-
-  it("does not accept a preference for an unverified mosque", async () => {
-    mocks.mosqueGet.mockResolvedValue({
-      exists: true,
-      data: () => ({ name: "Pending Masjid", active: true, verified: false }),
-    });
-    const response = await POST(post({
-      id: "123e4567-e89b-12d3-a456-426614174000",
-      name: "Ahmed Khan",
-      preferredMosqueId: "mcm-mbd-pending",
       locale: "en",
-      consentToSheets: true,
     }));
-    expect(response.status).toBe(400);
-    expect(mocks.profileSet).not.toHaveBeenCalled();
-  });
-
-  it("requires explicit Sheets consent", async () => {
-    const response = await POST(post({
-      id: "123e4567-e89b-12d3-a456-426614174000",
-      name: "Ahmed Khan",
-      locale: "en",
-      consentToSheets: false,
-    }));
-    expect(response.status).toBe(400);
-    expect(mocks.profileSet).not.toHaveBeenCalled();
-  });
-
-  it("can remove the optional server copy and refresh the sheet", async () => {
-    mocks.profileGet.mockResolvedValue({ exists: true, data: () => ({ name: "Ahmed Khan" }) });
-    const response = await DELETE(post({ id: "123e4567-e89b-12d3-a456-426614174000" }));
     expect(response.status).toBe(200);
-    expect(mocks.profileDelete).toHaveBeenCalled();
-    expect(mocks.queueDelete).toHaveBeenCalled();
-    expect(mocks.sheetsSync).toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true });
+    expect(mocks.writeVisitorProfileDirect).toHaveBeenCalledWith(expect.objectContaining({
+      id: "123e4567-e89b-12d3-a456-426614174000",
+      name: "Ahmed Khan",
+      preferredMosqueId: "mcm-mbd-test",
+      preferredMosqueName: "Jama Masjid",
+      source: "web-entry",
+    }));
+    const written = mocks.writeVisitorProfileDirect.mock.calls[0][0];
+    expect(written).not.toHaveProperty("email");
+    expect(written).not.toHaveProperty("mobilePrivate");
+  });
+
+  it("requires a real visitor name", async () => {
+    const response = await POST(post({
+      id: "123e4567-e89b-12d3-a456-426614174000",
+      name: "A",
+      locale: "en",
+    }));
+    expect(response.status).toBe(400);
+    expect(mocks.writeVisitorProfileDirect).not.toHaveBeenCalled();
+  });
+
+  it("removes the visitor sheet row without any Firestore operation", async () => {
+    const response = await DELETE(post({ id: "123e4567-e89b-12d3-a456-426614174000" }, "DELETE"));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true, removed: true });
+    expect(mocks.deleteVisitorProfileFromSheets).toHaveBeenCalledWith("123e4567-e89b-12d3-a456-426614174000");
+  });
+
+  it("surfaces a Sheets configuration failure instead of claiming success", async () => {
+    mocks.writeVisitorProfileDirect.mockRejectedValue(new mocks.SheetsSyncError("Share the visitor sheet with the service account.", 503));
+    const response = await POST(post({
+      id: "123e4567-e89b-12d3-a456-426614174000",
+      name: "Ahmed Khan",
+      locale: "en",
+    }));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ success: false, sheetsSynced: false });
   });
 });

@@ -7,6 +7,7 @@ import { MosqueCard } from "@/components/mosque-card";
 import { InstallPrompt } from "@/components/install-prompt";
 import { AdSlot } from "@/components/ad-slot";
 import { BrandMark } from "@/components/logo";
+import { VisitorGreeting } from "@/components/visitor-greeting";
 
 export const revalidate = 60;
 
@@ -34,7 +35,7 @@ export default async function HomePage() {
         <div className="geo-pattern pointer-events-none absolute inset-0 opacity-60" />
         <div className="page-shell relative grid items-center gap-10 pb-14 pt-10 sm:pt-16 lg:grid-cols-[1.05fr_.95fr] lg:pb-20 lg:pt-20">
           <div className="animate-fade-up">
-            <div className="pill border-champagne/40 bg-champagne/10 text-champagne-dark dark:text-champagne"><Sparkles size={12} />Moradabad’s connected mosque network</div>
+            <div className="pill border-champagne/40 bg-champagne/10 text-champagne-dark dark:text-champagne"><Sparkles size={12} /><VisitorGreeting /></div>
             <h1 className="mt-6 max-w-2xl font-display text-[42px] font-bold leading-[1.04] tracking-[-.055em] text-emerald-950 dark:text-white sm:text-6xl lg:text-[68px]">Your mosque,<br /><span className="text-champagne-dark dark:text-champagne">closer than ever.</span></h1>
             <p className="mt-6 max-w-xl text-base leading-7 text-slate-600 dark:text-slate-300 sm:text-lg">Find verified mosque information, daily Azaan and Jamaat timings, local announcements and community events — all in one calm, simple place.</p>
             <div className="mt-8 flex flex-wrap gap-3"><Link href="/mosques" className="primary-button !px-6 !py-3.5">Find a mosque<ArrowRight size={17} /></Link><Link href="/events" className="secondary-button !px-6 !py-3.5">Explore community events</Link></div>

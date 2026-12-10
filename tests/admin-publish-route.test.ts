@@ -25,6 +25,17 @@ vi.mock("firebase-admin/firestore", () => ({
 vi.mock("firebase-admin/messaging", () => ({
   getMessaging: () => ({ send: mocks.send }),
 }));
+const sheets = vi.hoisted(() => ({
+  writeAnnouncementDirect: vi.fn(async () => ({ spreadsheetId: "sheet", tab: "ANNOUNCEMENTS", row: 2 })),
+  readAnnouncementsFromSheets: vi.fn(async () => []),
+  deleteAnnouncementDirect: vi.fn(async () => true),
+  updateAnnouncementStatusDirect: vi.fn(async () => true),
+  readMosqueEventsFromSheets: vi.fn(async () => []),
+  deleteMosqueEventDirect: vi.fn(async () => true),
+  updateMosqueEventStatusDirect: vi.fn(async () => true),
+  recordManagerActivityDirect: vi.fn(async () => ({ row: 2 })),
+}));
+vi.mock("@/lib/google-sheets", () => sheets);
 vi.mock("@/lib/privileged-auth", () => {
   class AccessError extends Error {
     constructor(message: string, readonly status: number) { super(message); }
@@ -116,12 +127,16 @@ describe("Super Admin server-side publishing", () => {
       },
     }));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: true, announcement: { id: expect.any(String) } });
-    expect(mocks.genericRef.set).toHaveBeenCalledWith(expect.objectContaining({
+    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true, announcement: { id: expect.any(String) } });
+    expect(sheets.writeAnnouncementDirect).toHaveBeenCalledWith(expect.objectContaining({
       title: "City announcement",
-      mosqueId: "delete-field",
       status: "published",
-    }), { merge: true });
+      mosqueId: undefined,
+    }));
+    expect(sheets.recordManagerActivityDirect).toHaveBeenCalledWith(expect.objectContaining({
+      action: "announcement.created",
+      mosqueId: "city",
+    }));
   });
 
   it("does not claim FCM delivery when messaging rejects the request", async () => {

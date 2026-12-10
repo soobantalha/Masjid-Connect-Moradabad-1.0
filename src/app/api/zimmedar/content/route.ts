@@ -2,6 +2,7 @@ import { requireActiveZimmedarAccess, AccessError } from "@/lib/privileged-auth"
 import { jsonResponse } from "@/lib/http";
 import { dateKeyInMoradabad } from "@/lib/prayer";
 import { serializeRecord } from "@/lib/server-records";
+import { readAnnouncementsFromSheets, readMosqueEventsFromSheets } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,10 +17,10 @@ export async function GET() {
   try {
     const { uid, mosqueId, db } = await requireActiveZimmedarAccess();
     const mosqueRef = db.collection("mosques").doc(mosqueId);
-    const [mosqueSnap, eventSnap, announcementSnap, logSnap, scheduleSnap] = await Promise.all([
+    const [mosqueSnap, directEvents, directAnnouncements, logSnap, scheduleSnap] = await Promise.all([
       mosqueRef.get(),
-      db.collection("mosque_events").where("mosqueId", "==", mosqueId).limit(200).get(),
-      db.collection("announcements").where("mosqueId", "==", mosqueId).limit(200).get(),
+      readMosqueEventsFromSheets({ mosqueId, includeAll: true }),
+      readAnnouncementsFromSheets({ mosqueId, includeAll: true }),
       db.collection("prayer_update_logs").where("mosqueId", "==", mosqueId).limit(200).get(),
       db.collection("prayer_times").doc(`${mosqueId}_${dateKeyInMoradabad()}`).get(),
     ]);
@@ -31,11 +32,9 @@ export async function GET() {
     if (mosque.zimmedarId !== uid) {
       return jsonResponse({ error: "This mosque is not assigned to the signed-in account." }, { status: 403 });
     }
-    const events = eventSnap.docs
-      .map((doc) => serializeRecord({ id: doc.id, ...doc.data() }))
+    const events = directEvents
       .sort((a, b) => `${b.date ?? ""}${b.startTime ?? ""}`.localeCompare(`${a.date ?? ""}${a.startTime ?? ""}`));
-    const announcements = announcementSnap.docs
-      .map((doc) => serializeRecord({ id: doc.id, ...doc.data() }))
+    const announcements = directAnnouncements
       .sort((a, b) => String(b.publishedAt ?? "").localeCompare(String(a.publishedAt ?? "")));
     const logs = logSnap.docs
       .map((doc) => {

@@ -4,13 +4,14 @@ import { isTrustedMutation, jsonResponse, readJsonBody, serverErrorMessage } fro
 import { zimmedarMosqueUpdateSchema } from "@/lib/schemas";
 import { refreshPublicPages } from "@/lib/revalidation";
 import { serializeRecord } from "@/lib/server-records";
+import { recordManagerActivityDirect, syncMosqueDirect } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const { uid, mosqueId, db } = await requireActiveZimmedarAccess();
+    const { uid, mosqueId, db, profile } = await requireActiveZimmedarAccess();
     const snap = await db.collection("mosques").doc(mosqueId).get();
     if (!snap.exists) return jsonResponse({ error: "Assigned mosque not found." }, { status: 404 });
     const mosque = serializeRecord({ id: snap.id, ...snap.data() });
@@ -33,7 +34,7 @@ export async function PATCH(request: Request) {
     return jsonResponse({ error: "Cross-origin mosque updates are not allowed." }, { status: 403 });
   }
   try {
-    const { uid, mosqueId, db } = await requireActiveZimmedarAccess();
+    const { uid, mosqueId, db, profile } = await requireActiveZimmedarAccess();
     const body = await readJsonBody(request, zimmedarMosqueUpdateSchema);
     if (!body.success) return body.response;
 
@@ -62,20 +63,24 @@ export async function PATCH(request: Request) {
         newValues: body.data,
         createdAt: FieldValue.serverTimestamp(),
       });
-      transaction.set(db.collection("sheets_sync_queue").doc(), {
-        type: "mosque_profile_update",
-        mosqueId,
-        status: "pending",
-        attempts: 0,
-        createdAt: FieldValue.serverTimestamp(),
-      });
       return { ...existing, ...body.data, id: mosqueId };
     });
     const saved = await mosqueRef.get();
+    const sheetsSynced = await syncMosqueDirect(mosqueId);
+    await recordManagerActivityDirect({
+      actorId: uid,
+      actorName: typeof profile?.displayName === "string" ? profile.displayName : undefined,
+      mosqueId,
+      action: "mosque.profile_updated",
+      targetType: "mosque",
+      targetId: mosqueId,
+      details: { fields: Object.keys(body.data) },
+    });
 
     refreshPublicPages(["/", "/mosques", `/mosques/${mosqueId}`]);
     return jsonResponse({
       success: true,
+      sheetsSynced,
       mosque: serializeRecord({ id: mosqueId, ...(saved.exists ? saved.data() : result) }),
     });
   } catch (error) {

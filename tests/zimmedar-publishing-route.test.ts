@@ -17,6 +17,23 @@ const mocks = vi.hoisted(() => {
 vi.mock("firebase-admin/firestore", () => ({
   FieldValue: { serverTimestamp: () => "server-time", delete: () => "delete-field" },
 }));
+const sheets = vi.hoisted(() => {
+  class SheetsSyncError extends Error {
+    constructor(message: string, readonly status: number) { super(message); }
+  }
+  return {
+    SheetsSyncError,
+    writeAnnouncementDirect: vi.fn(),
+    readAnnouncementsFromSheets: vi.fn(async () => []),
+    updateAnnouncementStatusDirect: vi.fn(async () => true),
+    writeMosqueEventDirect: vi.fn(),
+    readMosqueEventsFromSheets: vi.fn(async () => []),
+    updateMosqueEventStatusDirect: vi.fn(async () => true),
+    syncMosqueDirect: vi.fn(async () => true),
+    recordManagerActivityDirect: vi.fn(async () => ({ row: 2 })),
+  };
+});
+vi.mock("@/lib/google-sheets", () => sheets);
 vi.mock("@/lib/privileged-auth", () => {
   class AccessError extends Error {
     constructor(message: string, readonly status: number) { super(message); }
@@ -66,7 +83,7 @@ describe("Zimmedar publishing and mosque profile routes", () => {
     });
   });
 
-  it("publishes an announcement to the server-assigned mosque", async () => {
+  it("publishes an announcement directly to Sheets for the server-assigned mosque", async () => {
     const response = await publishAnnouncement(request("/api/zimmedar/announcements", {
       title: "Jumuah update",
       body: "Jamaat begins at 1:30 PM.",
@@ -75,13 +92,19 @@ describe("Zimmedar publishing and mosque profile routes", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({
       success: true,
-      announcement: { id: "announcement-1", mosqueId: "mcm-mbd-test", status: "published" },
+      sheetsSynced: true,
+      announcement: { mosqueId: "mcm-mbd-test", status: "published", title: "Jumuah update" },
     });
-    expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.announcementRef, expect.objectContaining({
+    expect(sheets.writeAnnouncementDirect).toHaveBeenCalledWith(expect.objectContaining({
       mosqueId: "mcm-mbd-test",
       title: "Jumuah update",
       status: "published",
     }));
+    expect(sheets.recordManagerActivityDirect).toHaveBeenCalledWith(expect.objectContaining({
+      mosqueId: "mcm-mbd-test",
+      action: "announcement.published",
+    }));
+    expect(mocks.transaction.set).not.toHaveBeenCalled();
   });
 
   it("rejects a browser-supplied mosque ID", async () => {
@@ -91,10 +114,10 @@ describe("Zimmedar publishing and mosque profile routes", () => {
       mosqueId: "mcm-mbd-other",
     }));
     expect(response.status).toBe(400);
-    expect(mocks.transaction.set).not.toHaveBeenCalled();
+    expect(sheets.writeAnnouncementDirect).not.toHaveBeenCalled();
   });
 
-  it("publishes a mosque event with the session mosque, not a client value", async () => {
+  it("publishes a mosque event directly to Sheets with the session mosque", async () => {
     const response = await publishEvent(request("/api/zimmedar/events", {
       title: "Community iftar",
       description: "A community iftar after Maghrib.",
@@ -103,8 +126,13 @@ describe("Zimmedar publishing and mosque profile routes", () => {
       venue: "Main hall",
     }));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: true, event: { id: "event-1", mosqueId: "mcm-mbd-test", status: "published" } });
-    expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.eventRef, expect.objectContaining({ mosqueId: "mcm-mbd-test" }));
+    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true, event: { mosqueId: "mcm-mbd-test", status: "published" } });
+    expect(sheets.writeMosqueEventDirect).toHaveBeenCalledWith(expect.objectContaining({
+      mosqueId: "mcm-mbd-test",
+      title: "Community iftar",
+      status: "published",
+    }));
+    expect(mocks.transaction.set).not.toHaveBeenCalled();
   });
 
   it("updates editable mosque fields without changing verification or ownership", async () => {

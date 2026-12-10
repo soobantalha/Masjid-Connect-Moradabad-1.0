@@ -113,7 +113,7 @@ export default function ZimmedarDashboard() {
         {!isFirebaseConfigured && <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100"><CircleAlert size={17} className="mt-0.5 shrink-0" /><p><strong>Firebase is not configured.</strong> Add the required environment values and redeploy before publishing.</p></div>}
         {notice && <div className={cn("mb-6 flex items-center gap-2 rounded-2xl border p-4 text-sm font-semibold", noticeError ? "border-rose-500/20 bg-rose-50 text-rose-900 dark:bg-rose-400/10 dark:text-rose-100" : "border-emerald-600/20 bg-emerald-50 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100")}>{noticeError ? <CircleAlert size={17} /> : <CheckCircle2 size={17} />}{notice}</div>}
         {loadingContent ? <div className="flex min-h-[50vh] items-center justify-center"><LoaderCircle className="animate-spin text-emerald-800" /></div> : <>
-          {tab === "overview" && <Overview timings={timings} events={events} logs={logs} setTab={setTab} mosqueName={mosqueName} />}
+          {tab === "overview" && <Overview timings={timings} events={events} logs={logs} setTab={setTab} mosqueName={mosqueName} displayName={displayName} />}
           {tab === "mosque" && mosque && <MosqueProfileEditor mosque={mosque} onSaved={(updated) => { setMosque(updated); addLog("Mosque profile", "Public mosque details updated"); notify("Mosque profile saved and published to the public directory."); }} />}
           {tab === "timings" && <TimingEditor timings={timings} onSave={(next) => { setTimings(next); addLog("Prayer timings", "Azaan and Jamaat schedule updated"); notify("Prayer timings published to your mosque."); void loadContent(); }} />}
           {tab === "events" && <EventManager events={events} mosqueName={mosqueName} onCreate={(event) => { setEvents((current) => [event, ...current]); addLog("Mosque event", event.title); notify("Mosque event published on your mosque page and the events calendar."); }} onStatus={(id, status) => setEvents((current) => current.map((event) => event.id === id ? { ...event, status } : event))} />}
@@ -126,8 +126,8 @@ export default function ZimmedarDashboard() {
   </div>;
 }
 
-function Overview({ timings, events, logs, setTab, mosqueName }: { timings: DailyPrayers; events: MosqueEvent[]; logs: UpdateLog[]; setTab: (tab: Tab) => void; mosqueName: string }) {
-  return <><PageHeader eyebrow="Mosque Manager portal" title="Assalamu alaikum" description={`Manage verified public information for ${mosqueName}.`} action={<button className="primary-button" onClick={() => setTab("timings")}>Update prayer times</button>} />
+function Overview({ timings, events, logs, setTab, mosqueName, displayName }: { timings: DailyPrayers; events: MosqueEvent[]; logs: UpdateLog[]; setTab: (tab: Tab) => void; mosqueName: string; displayName: string }) {
+  return <><PageHeader eyebrow="Mosque Manager portal" title={`Assalamu alaikum, ${displayName}`} description={`Manage verified public information for ${mosqueName}.`} action={<button className="primary-button" onClick={() => setTab("timings")}>Update prayer times</button>} />
     <div className="grid gap-4 sm:grid-cols-3"><StatCard icon={Clock3} label="Today’s Fajr Jamaat" value={displayClock(timings.fajr.jamaat)} /><StatCard icon={CalendarDays} label="Mosque events" value={String(events.length)} /><StatCard icon={ShieldCheck} label="Account status" value="Verified" /></div>
     <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]"><PrayerTimesPanel timings={timings} source="mosque-verified" mosqueName={mosqueName} /><div className="space-y-5"><div className="solid-card rounded-[26px] p-5"><h3 className="font-display font-bold">Quick actions</h3><div className="mt-4 space-y-2"><QuickButton icon={Building2} label="Edit mosque profile" onClick={() => setTab("mosque")} /><QuickButton icon={Clock3} label="Update Azaan & Jamaat" onClick={() => setTab("timings")} /><QuickButton icon={CalendarDays} label="Add mosque event" onClick={() => setTab("events")} /><QuickButton icon={Megaphone} label="Publish announcement" onClick={() => setTab("announcements")} /><QuickButton icon={Settings} label="Account & verification status" onClick={() => setTab("account")} /></div></div><div className="solid-card rounded-[26px] p-5"><div className="flex items-center gap-2"><Sparkles size={16} className="text-champagne-dark" /><h3 className="font-display font-bold">Recent activity</h3></div><div className="mt-4 space-y-4">{logs.slice(0, 3).map((log) => <div key={log.id} className="border-l-2 border-champagne pl-3"><p className="text-xs font-bold">{log.type}</p><p className="mt-1 text-[11px] text-slate-500">{log.summary}</p><p className="mt-1 text-[9px] text-slate-400">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(log.createdAt))}</p></div>)}{!logs.length && <p className="text-xs text-slate-400">Published updates will appear here.</p>}</div></div></div></div>
   </>;
@@ -151,13 +151,20 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
     latitude: mosque.latitude?.toString() ?? "",
     longitude: mosque.longitude?.toString() ?? "",
     googleMapsUrl: mosque.googleMapsUrl ?? "",
+    imamName: mosque.imamName ?? "",
+    mutawalliName: mosque.mutawalliName ?? "",
+    maktabAvailable: mosque.maktabAvailable === true,
+    maktabDetails: mosque.maktabDetails ?? "",
+    janazahAvailable: mosque.janazahAvailable === true,
+    charpaiAvailable: mosque.charpaiAvailable === true,
+    charpaiCount: mosque.charpaiCount?.toString() ?? "",
     facilities: (mosque.facilities ?? []).join(", "),
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
 
-  function update(key: keyof typeof form, value: string) { setForm((current) => ({ ...current, [key]: value })); setSaved(""); }
+  function update(key: keyof typeof form, value: string | boolean) { setForm((current) => ({ ...current, [key]: value })); setSaved(""); }
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -184,6 +191,13 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
           latitude,
           longitude,
           googleMapsUrl: form.googleMapsUrl.trim() || null,
+          imamName: form.imamName.trim() || null,
+          mutawalliName: form.mutawalliName.trim() || null,
+          maktabAvailable: form.maktabAvailable,
+          maktabDetails: form.maktabDetails.trim() || null,
+          janazahAvailable: form.janazahAvailable,
+          charpaiAvailable: form.charpaiAvailable,
+          charpaiCount: form.charpaiAvailable && form.charpaiCount.trim() ? Number(form.charpaiCount) : null,
           facilities: form.facilities.split(",").map((item) => item.trim()).filter(Boolean),
         }),
       });
@@ -214,6 +228,19 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
           <Input label="Longitude (optional)" value={form.longitude} onChange={(value) => update("longitude", value)} />
           <label className="sm:col-span-2"><span className="label">Google Maps URL (optional)</span><input className="field" value={form.googleMapsUrl} onChange={(e) => update("googleMapsUrl", e.target.value)} placeholder="https://maps.google.com/…" /></label>
           <label className="sm:col-span-2"><span className="label">Facilities (comma separated)</span><input className="field" value={form.facilities} onChange={(e) => update("facilities", e.target.value)} placeholder="Wudu area, Women’s prayer area, Parking" /><span className="mt-1.5 block text-[10px] text-slate-400">Up to 30 facilities. These appear as public tags on your mosque page.</span></label>
+          <Input label="Imam name (optional)" value={form.imamName} onChange={(value) => update("imamName", value)} />
+          <Input label="Mutawalli name (optional)" value={form.mutawalliName} onChange={(value) => update("mutawalliName", value)} />
+          <div className="sm:col-span-2 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]">
+            <p className="text-xs font-bold">Community services</p>
+            <p className="mt-1 text-[10px] leading-4 text-slate-400">Mark only services that are actually available. Leave optional details blank where they do not apply.</p>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={form.maktabAvailable} onChange={(e) => update("maktabAvailable", e.target.checked)} className="h-4 w-4 accent-emerald-800" />Maktab available</label>
+              <label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={form.janazahAvailable} onChange={(e) => update("janazahAvailable", e.target.checked)} className="h-4 w-4 accent-emerald-800" />Janazah facility available</label>
+              <label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={form.charpaiAvailable} onChange={(e) => update("charpaiAvailable", e.target.checked)} className="h-4 w-4 accent-emerald-800" />Charpai available</label>
+              {form.charpaiAvailable && <Input label="Number of charpais" type="number" value={form.charpaiCount} onChange={(value) => update("charpaiCount", value)} />}
+              {form.maktabAvailable && <label className="sm:col-span-2"><span className="label">Maktab details (optional)</span><input className="field" value={form.maktabDetails} onChange={(e) => update("maktabDetails", e.target.value)} placeholder="Timings, age group or contact" maxLength={300} /></label>}
+            </div>
+          </div>
         </div>
         {error && <p className="mt-5 rounded-2xl border border-rose-500/20 bg-rose-50 p-4 text-xs leading-5 text-rose-800">{error}</p>}
         {saved && <p className="mt-5 flex gap-2 rounded-2xl border border-emerald-600/20 bg-emerald-50 p-4 text-xs leading-5 text-emerald-900"><CheckCircle2 size={16} className="mt-0.5 shrink-0" />{saved}</p>}

@@ -41,6 +41,11 @@ vi.mock("@/lib/firebase-admin", () => ({
   getFirebaseAdminAuth: () => mocks.auth,
   getFirebaseAdminDb: () => mocks.db,
 }));
+const sheets = vi.hoisted(() => ({
+  syncMosqueDirect: vi.fn(async () => true),
+  recordManagerActivityDirect: vi.fn(async () => ({ row: 2 })),
+}));
+vi.mock("@/lib/google-sheets", () => sheets);
 
 import { POST } from "@/app/api/zimmedar/prayer-times/route";
 
@@ -82,7 +87,14 @@ describe("server-side prayer-time publication", () => {
     const result = await response.json();
     expect(result).toMatchObject({ success: true, mosqueId: "mcm-mbd-test" });
     expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.scheduleRef, expect.objectContaining({ mosqueId: "mcm-mbd-test", timings, source: "mosque-verified" }), { merge: true });
-    expect(mocks.transaction.set).toHaveBeenCalledTimes(5);
+    // Schedule, prayer update log, canonical mosque timestamp and audit log.
+    // The old redundant Sheets queue document is intentionally no longer written.
+    expect(mocks.transaction.set).toHaveBeenCalledTimes(4);
+    expect(sheets.syncMosqueDirect).toHaveBeenCalledWith("mcm-mbd-test");
+    expect(sheets.recordManagerActivityDirect).toHaveBeenCalledWith(expect.objectContaining({
+      mosqueId: "mcm-mbd-test",
+      action: "prayer_times.updated",
+    }));
   });
 
   it("returns 401 when the Zimmedar session has expired", async () => {

@@ -34,6 +34,13 @@ export const mosqueSchema = z.object({
   active: z.boolean(),
   zimmedarId: z.string().optional(),
   updatedAt: timestamp,
+  imamName: z.string().max(120).optional(),
+  mutawalliName: z.string().max(120).optional(),
+  maktabAvailable: z.boolean().optional(),
+  maktabDetails: z.string().max(300).optional(),
+  janazahAvailable: z.boolean().optional(),
+  charpaiAvailable: z.boolean().optional(),
+  charpaiCount: z.number().int().min(0).max(500).optional(),
   facilities: z.array(z.string().max(80)).max(30).optional(),
 }).passthrough();
 
@@ -77,8 +84,11 @@ export const visitorProfileSchema = z.object({
   id: z.string().trim().regex(/^[a-zA-Z0-9-]{12,80}$/),
   name: z.string().trim().min(2).max(80),
   preferredMosqueId: z.string().trim().min(3).max(128).optional(),
+  preferredMosqueName: z.string().trim().min(2).max(180).optional(),
   locale: z.enum(["en", "hi", "ur"]).default("en"),
-  consentToSheets: z.literal(true),
+  // Kept optional for older installed clients. New clients send the profile
+  // directly to Sheets without an extra reporting-consent step.
+  consentToSheets: z.literal(true).optional(),
 }).strict();
 
 export const visitorProfileDeleteSchema = z.object({
@@ -86,7 +96,16 @@ export const visitorProfileDeleteSchema = z.object({
 }).strict();
 
 export const idTokenSchema = z.string().min(20).max(16_384);
-export const sessionRequestSchema = z.object({ idToken: idTokenSchema }).strict();
+export const sessionRequestSchema = z.object({
+  idToken: idTokenSchema,
+  deviceId: z.string().trim().min(16).max(128).optional(),
+}).strict();
+
+export const adminDeviceChallengeSchema = z.object({
+  idToken: idTokenSchema,
+  challenge: z.string().trim().min(32).max(128),
+  deviceId: z.string().trim().min(16).max(128),
+}).strict();
 
 export type SessionRequest = z.infer<typeof sessionRequestSchema>;
 
@@ -129,6 +148,12 @@ export const zimmedarRegistrationSchema = z.object({
   position: z.string().trim().max(120).optional().default(""),
   imamName: optionalRegistrationText(120),
   mutawalliName: optionalRegistrationText(120),
+  maktabAvailable: z.boolean().optional().default(false),
+  maktabDetails: z.string().trim().max(300).optional().default(""),
+  janazahAvailable: z.boolean().optional().default(false),
+  charpaiAvailable: z.boolean().optional().default(false),
+  charpaiCount: z.number().int().min(0).max(500).optional().default(0),
+  facilities: z.array(z.string().trim().min(1).max(80)).max(30).optional().default([]),
   officialPhone: z.string().trim().max(30).optional().default(""),
 }).strict();
 
@@ -170,6 +195,13 @@ export const zimmedarMosqueUpdateSchema = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   googleMapsUrl: optionalUrl,
+  imamName: optionalText(120),
+  mutawalliName: optionalText(120),
+  maktabAvailable: z.boolean().nullable().optional(),
+  maktabDetails: optionalText(300),
+  janazahAvailable: z.boolean().nullable().optional(),
+  charpaiAvailable: z.boolean().nullable().optional(),
+  charpaiCount: z.number().int().min(0).max(500).nullable().optional(),
   facilities: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
 }).strict()
   .refine((value) => Object.keys(value).length > 0, "At least one mosque field is required.")
@@ -221,6 +253,13 @@ const adminMosqueSchema = z.object({
   googleMapsUrl: optionalUrl,
   verified: z.boolean().optional().default(false),
   active: z.boolean().optional().default(true),
+  imamName: optionalText(120),
+  mutawalliName: optionalText(120),
+  maktabAvailable: z.boolean().nullable().optional(),
+  maktabDetails: optionalText(300),
+  janazahAvailable: z.boolean().nullable().optional(),
+  charpaiAvailable: z.boolean().nullable().optional(),
+  charpaiCount: z.number().int().min(0).max(500).nullable().optional(),
   facilities: z.array(z.string().trim().min(1).max(80)).max(30).optional(),
 }).strict();
 

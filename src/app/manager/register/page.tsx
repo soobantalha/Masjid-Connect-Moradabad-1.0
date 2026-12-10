@@ -24,11 +24,22 @@ interface RegistrationForm {
   position: string;
   imamName: string;
   mutawalliName: string;
+  maktabAvailable: boolean;
+  maktabDetails: string;
+  janazahAvailable: boolean;
+  charpaiAvailable: boolean;
+  charpaiCount: string;
+  facilities: string;
   officialPhone: string;
   declaration: boolean;
 }
 
-const initialForm: RegistrationForm = { fullName: "", email: "", password: "", mobile: "", mosqueName: "", mosqueAddress: "", locality: "", applicantRole: "", position: "", imamName: "", mutawalliName: "", officialPhone: "", declaration: false };
+const initialForm: RegistrationForm = {
+  fullName: "", email: "", password: "", mobile: "", mosqueName: "", mosqueAddress: "",
+  locality: "", applicantRole: "", position: "", imamName: "", mutawalliName: "",
+  maktabAvailable: false, maktabDetails: "", janazahAvailable: false,
+  charpaiAvailable: false, charpaiCount: "", facilities: "", officialPhone: "", declaration: false,
+};
 
 export default function ZimmedarRegistration() {
   const router = useRouter();
@@ -112,6 +123,12 @@ export default function ZimmedarRegistration() {
         position: form.position.trim(),
         imamName: form.imamName.trim(),
         mutawalliName: form.mutawalliName.trim(),
+        maktabAvailable: form.maktabAvailable,
+        maktabDetails: form.maktabDetails.trim(),
+        janazahAvailable: form.janazahAvailable,
+        charpaiAvailable: form.charpaiAvailable,
+        charpaiCount: form.charpaiAvailable && form.charpaiCount.trim() ? Number(form.charpaiCount) : 0,
+        facilities: form.facilities.split(",").map((item) => item.trim()).filter(Boolean),
         officialPhone: form.officialPhone.trim(),
       }),
     });
@@ -228,6 +245,7 @@ export default function ZimmedarRegistration() {
             <div className="sm:col-span-2"><Field label="Mosque name *" value={form.mosqueName} onChange={(v) => update("mosqueName", v)} placeholder="Full mosque name" /></div>
             <div className="sm:col-span-2"><Field label="Complete mosque address *" value={form.mosqueAddress} onChange={(v) => update("mosqueAddress", v)} placeholder="Street, landmark and area" /><div className="mt-5"><Field label="Locality *" value={form.locality} onChange={(v) => update("locality", v)} placeholder="e.g. Katghar" /></div></div>
             <div className="sm:col-span-2 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]"><p className="text-xs font-bold">Mosque leadership <span className="font-normal text-slate-400">(optional)</span></p><p className="mt-1 text-[11px] leading-5 text-slate-500">Leave either name blank if the mosque does not have that role or the information is unavailable.</p><div className="mt-4 grid gap-5 sm:grid-cols-2"><Field label="Imam name" value={form.imamName} onChange={(v) => update("imamName", v)} placeholder="Optional" /><Field label="Mutawalli name" value={form.mutawalliName} onChange={(v) => update("mutawalliName", v)} placeholder="Optional" /></div></div>
+            <div className="sm:col-span-2 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]"><p className="text-xs font-bold">Maktab, Janazah and facilities <span className="font-normal text-slate-400">(optional)</span></p><p className="mt-1 text-[11px] leading-5 text-slate-500">Record what is genuinely available. These details can be updated later by the verified Mosque Manager.</p><div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={form.maktabAvailable} onChange={(e) => update("maktabAvailable", e.target.checked)} className="h-4 w-4 accent-emerald-900" />Maktab available</label><label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={form.janazahAvailable} onChange={(e) => update("janazahAvailable", e.target.checked)} className="h-4 w-4 accent-emerald-900" />Janazah facility available</label><label className="flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={form.charpaiAvailable} onChange={(e) => update("charpaiAvailable", e.target.checked)} className="h-4 w-4 accent-emerald-900" />Charpai available</label>{form.charpaiAvailable && <Field label="Number of charpais" type="number" value={form.charpaiCount} onChange={(v) => update("charpaiCount", v)} placeholder="e.g. 4" />}{form.maktabAvailable && <div className="sm:col-span-2"><Field label="Maktab details" value={form.maktabDetails} onChange={(v) => update("maktabDetails", v)} placeholder="Timings, age group or contact (optional)" /></div>}<div className="sm:col-span-2"><Field label="Other facilities" value={form.facilities} onChange={(v) => update("facilities", v)} placeholder="Wudu area, Women’s prayer area, Parking (comma separated)" /></div></div></div>
           </div>
           <label className="mt-6 flex cursor-pointer items-start gap-3 rounded-2xl border bg-emerald-950/[.025] p-4 text-xs leading-5 text-slate-500 dark:bg-white/[.025]"><input type="checkbox" checked={form.declaration} onChange={(e) => update("declaration", e.target.checked)} className="mt-1 h-4 w-4 accent-emerald-900" /><span>I confirm that the information is accurate and that I am authorised to request access on behalf of this mosque. I understand that email/Google verification alone does not prove mosque authority.</span></label>
           {error && <ErrorMessage message={error} />}<div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"><button type="button" onClick={() => saveDraft()} className="secondary-button">Save local draft</button><button disabled={busy || existingRequest} className="primary-button">{busy ? <><LoaderCircle size={16} className="animate-spin" />Please wait…</> : <>{user ? "Submit verification request" : "Create account & verify email"}<ArrowRight size={16} /></>}</button></div>{draftSaved && <p className="mt-3 text-right text-xs text-emerald-700 dark:text-champagne">Draft saved only on this device. Your password was not saved.</p>}

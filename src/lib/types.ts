@@ -27,6 +27,14 @@ export interface Mosque {
   zimmedarId?: string;
   updatedAt?: string;
   lastPrayerUpdateAt?: string;
+  /** Optional public leadership and community-service details. */
+  imamName?: string;
+  mutawalliName?: string;
+  maktabAvailable?: boolean;
+  maktabDetails?: string;
+  janazahAvailable?: boolean;
+  charpaiAvailable?: boolean;
+  charpaiCount?: number;
   facilities?: string[];
 }
 
@@ -72,6 +80,9 @@ export interface Announcement {
   status?: "published" | "draft" | "archived";
   publishedAt: string;
   expiresAt?: string;
+  createdBy?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface VisitorProfile {
@@ -99,6 +110,12 @@ export interface ZimmedarRequest {
   applicantRole?: string;
   imamName?: string;
   mutawalliName?: string;
+  maktabAvailable?: boolean;
+  maktabDetails?: string;
+  janazahAvailable?: boolean;
+  charpaiAvailable?: boolean;
+  charpaiCount?: number;
+  facilities?: string[];
   mosqueOfficialPhone?: string;
   locality?: string;
   ownerUid?: string;

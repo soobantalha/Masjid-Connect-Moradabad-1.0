@@ -11,7 +11,7 @@ A **web-only**, mobile-responsive platform for verified mosque information, calc
 
 The public experience now has separate **Landing** (`/`), **Prayer companion** (`/home`) and **Explorer** (`/explore`) pages. The old `/zimmedar/*` URLs redirect to the English `/manager/*` routes, and the former `/api/zimmedar/*` endpoints remain available through rewrites for compatibility.
 
-Visitor profiles remain local-first. Optional admin reporting requires explicit consent. Set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` to place the private visitor user sheet in its own workbook; otherwise it is the `Private Visitor Profiles` worksheet in the master workbook.
+Visitor entry requires a name once (no password or full registration). Name and favourite-mosque changes are written directly to the restricted Google Sheets visitor worksheet, with a local browser copy for offline resilience; Firestore visitor profiles are not created. Set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` to place the private visitor sheet in its own workbook; otherwise it is the `Private Visitor Profiles` worksheet in the master workbook.
 
 ## Product surfaces
 
