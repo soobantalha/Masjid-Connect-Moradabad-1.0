@@ -46,14 +46,15 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Validation evidence
 
-- `npm test`: **27/27 passed** across 4 test files.
+- `npm test`: **29/29 passed** across 5 test files.
 - `npx tsc --noEmit`: **passed**.
-- `npm run build`: **passed** after demo removal; 23 static pages plus dynamic admin, Zimmedar and session routes, sitemap and robots were emitted. No sample mosque routes or `(dashboard)` route remain.
+- `npm run build`: **passed** after demo removal and the browser Firebase env fix; 23 static pages plus dynamic admin, Zimmedar and session routes, sitemap, robots and a valid manifest were emitted. Local Chromium verification confirmed the Google button is enabled, a popup opens, and no React hydration error occurs.
 - `npm --prefix functions run lint`: **passed**.
 - `npm --prefix functions run build`: **passed**.
 - Firestore Emulator authorization suite from the authentication revision: **25/25 passed**. Re-run is required after removing the QR collection rules.
 - Callable authorization checks from the authentication revision: **8/8 passed**.
 - HTTP/UI boundary checks: **passed** for email/Google/password-reset UI, absence of OTP UI, fail-closed `/admin` and `/zimmedar/dashboard`, forged cookie/token denial and production-only configuration states.
+- Live Google sign-in diagnosis: **fixed in source**. The browser read an empty Firebase configuration because `process.env` was passed as a whole object, disabling the Google button after hydration. Direct `NEXT_PUBLIC_*` reads now keep browser/server configuration consistent. Regression coverage verifies configured and missing-value states.
 
 ## Advanced engineering pass
 
@@ -68,6 +69,9 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 - Production-only Firebase correction: `NEXT_PUBLIC_ENABLE_DEMO_MODE` is no longer read or documented; missing Firebase configuration no longer produces sample records.
 
 ## Known issues / recent fixes
+
+- Fixed the deployed Google button being disabled: browser bundles now receive direct public Firebase variable values instead of an empty `process.env` object.
+- Fixed `manifest.webmanifest` returning `{}` and service-worker `Response body is already used` errors.
 
 - Fixed Vercel final-tracing ENOENT for the obsolete `(dashboard)` route-group client-reference manifest by removing the stale route-group directory and keeping the canonical `/admin` page. Build tracing was not disabled and admin functionality was preserved.
 - Removed mobile/Flutter and QR code as requested. No mobile or QR compatibility guarantee remains.
