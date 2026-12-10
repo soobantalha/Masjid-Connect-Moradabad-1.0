@@ -46,7 +46,7 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Validation evidence
 
-- `npm test`: **29/29 passed** across 5 test files.
+- `npm test`: **31/31 passed** across 6 test files.
 - `npx tsc --noEmit`: **passed**.
 - `npm run build`: **passed** after demo removal and the browser Firebase env fix; 23 static pages plus dynamic admin, Zimmedar and session routes, sitemap, robots and a valid manifest were emitted. Local Chromium verification confirmed the Google button is enabled, a popup opens, and no React hydration error occurs.
 - `npm --prefix functions run lint`: **passed**.
@@ -72,6 +72,7 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 - Fixed the deployed Google button being disabled: browser bundles now receive direct public Firebase variable values instead of an empty `process.env` object.
 - Fixed `manifest.webmanifest` returning `{}` and service-worker `Response body is already used` errors.
+- Removed production console noise from undeployed visitor-analytics callables, the deprecated Apple-only web-app meta and unsupported Permissions-Policy token. Analytics is now explicitly opt-in after Cloud Functions deployment.
 
 - Fixed Vercel final-tracing ENOENT for the obsolete `(dashboard)` route-group client-reference manifest by removing the stale route-group directory and keeping the canonical `/admin` page. Build tracing was not disabled and admin functionality was preserved.
 - Removed mobile/Flutter and QR code as requested. No mobile or QR compatibility guarantee remains.

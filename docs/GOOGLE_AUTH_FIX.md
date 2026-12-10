@@ -6,10 +6,12 @@ The browser console showed `Firebase Authentication is not configured` and the G
 
 The fix reads each `NEXT_PUBLIC_*` variable through a direct property access, which Next.js safely inlines into the browser bundle. No secret or service-account value is exposed.
 
-Two related issues were fixed at the same time:
+Related fixes included:
 
 - `manifest.webmanifest` returned `{}` because the route returned a `Response` instead of a manifest object.
 - The service worker cloned response bodies inside an asynchronous cache callback, causing `Response body is already used`. Cache version `mcm-shell-v2` uses synchronous cloning and excludes authentication routes.
+- Optional visitor analytics is now off unless `NEXT_PUBLIC_ENABLE_VISITOR_ANALYTICS=true`. This prevents failed `recordVisitorEvent` CORS requests before Cloud Functions are deployed. Enable it only after the Functions deployment is live.
+- Added the standards-based `mobile-web-app-capable` meta tag and removed the unsupported `notifications` Permissions-Policy token.
 
 ## Apply
 
@@ -33,6 +35,8 @@ After the new deployment is live:
 3. Close the site tab, reopen it and sign in again.
 
 The new worker uses cache `mcm-shell-v2`; the old `mcm-shell-v1` cache is deleted on activation.
+
+After Google sign-in, console warnings about `window.closed` can be emitted by the browser while Firebase monitors the popup. They do not mean authentication failed. Keep the secure `same-origin-allow-popups` COOP policy. If the popup closes and the account status appears, continue with registration or approval; do not disable COOP to silence the warning.
 
 ## Verify
 

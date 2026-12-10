@@ -6,6 +6,9 @@ import { functions, isFirebaseConfigured } from "@/lib/firebase";
 
 export function VisitorAnalytics() {
   useEffect(() => {
+    // Cloud Functions may not be deployed yet. Avoid noisy failed callable
+    // requests unless analytics has explicitly been enabled for this release.
+    if (process.env.NEXT_PUBLIC_ENABLE_VISITOR_ANALYTICS !== "true") return;
     if (!isFirebaseConfigured || !functions) return;
     const sessionKey = "mcm-page-view-recorded";
     if (sessionStorage.getItem(sessionKey)) return;

@@ -7,7 +7,7 @@ const allowEmbeddedPreview =
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "geolocation=(self), notifications=(self)" },
+  { key: "Permissions-Policy", value: "geolocation=(self)" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
   { key: "X-DNS-Prefetch-Control", value: "off" },
   ...(isProduction

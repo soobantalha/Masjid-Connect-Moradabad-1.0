@@ -33,7 +33,7 @@ export const metadata: Metadata = {
     images: ["/brand/mcm-social.png"],
   },
   robots: { index: true, follow: true },
-  other: { "apple-mobile-web-app-capable": "yes", "apple-mobile-web-app-status-bar-style": "black-translucent" },
+  other: { "mobile-web-app-capable": "yes", "apple-mobile-web-app-capable": "yes", "apple-mobile-web-app-status-bar-style": "black-translucent" },
 };
 
 export const viewport: Viewport = {
