@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, reload, signOut, type User } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, CircleAlert, Clock3, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
-import { authErrorMessage, clearZimmedarSession, createEmailAccount, resendEmailVerification, signInWithGoogle } from "@/lib/auth-client";
+import { authErrorMessage, clearZimmedarSession, createEmailAccount, fetchZimmedarAccount, resendEmailVerification, signInWithGoogle } from "@/lib/auth-client";
 import { Logo } from "@/components/logo";
 import { cn, normaliseIndianMobile } from "@/lib/utils";
 
@@ -55,8 +54,9 @@ export default function ZimmedarRegistration() {
       try {
         await reload(currentUser);
         setForm((current) => ({ ...current, email: currentUser.email ?? current.email, fullName: currentUser.displayName || current.fullName }));
-        const request = await getDoc(doc(db!, "zimmedar_requests", currentUser.uid));
-        if (request.exists()) setExistingRequest(true);
+        const account = await fetchZimmedarAccount(currentUser);
+        const profileStatus = typeof account.profile?.status === "string" ? account.profile.status : "";
+        if (account.request || (profileStatus && profileStatus !== "pending")) setExistingRequest(true);
         else if (!currentUser.emailVerified) setStep("verify-email");
       } catch { /* the form remains available; submission will show a precise error */ }
       setChecking(false);
@@ -89,61 +89,34 @@ export default function ZimmedarRegistration() {
   }
 
   async function submitRequest(currentUser: User) {
-    if (!db) throw new Error("Firebase is not configured.");
     await reload(currentUser);
     if (!currentUser.emailVerified || !currentUser.email) {
       setStep("verify-email");
       throw new Error("Verify your email before submitting the request.");
     }
-    await currentUser.getIdToken(true);
-    const requestRef = doc(db, "zimmedar_requests", currentUser.uid);
-    const existing = await getDoc(requestRef);
-    if (existing.exists()) {
-      setExistingRequest(true);
-      const status = existing.data()?.status;
-      if (status === "pending") {
-        setStep("submitted");
-        return;
-      }
-      throw new Error(`A verification request already exists with status “${String(status ?? "pending")}”. Sign in to view its status.`);
+    const response = await fetch("/api/zimmedar/registration", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        idToken: await currentUser.getIdToken(true),
+        fullName: form.fullName.trim(),
+        mobile: form.mobile,
+        mosqueName: form.mosqueName.trim(),
+        mosqueAddress: form.mosqueAddress.trim(),
+        locality: form.locality.trim(),
+        position: form.position.trim(),
+        officialPhone: form.officialPhone.trim(),
+      }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(typeof result.error === "string" ? result.error : "Your verification request could not be submitted.");
     }
-    const mobilePrivate = normaliseIndianMobile(form.mobile)!;
-    const authProvider = currentUser.providerData[0]?.providerId ?? "password";
-    const common = {
-      fullName: form.fullName.trim(),
-      email: currentUser.email,
-      emailVerified: true,
-      authProvider,
-      mobilePrivate,
-    };
-    // Commit both records atomically so a failed profile write cannot leave a
-    // request that prevents the applicant from trying again.
-    const batch = writeBatch(db);
-    batch.set(requestRef, {
-      ownerUid: currentUser.uid,
-      ...common,
-      mosqueName: form.mosqueName.trim(),
-      mosqueAddress: form.mosqueAddress.trim(),
-      locality: form.locality.trim(),
-      city: "Moradabad",
-      state: "Uttar Pradesh",
-      position: form.position.trim(),
-      mosqueOfficialPhone: form.officialPhone.trim() || null,
-      status: "pending",
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(doc(db, "users", currentUser.uid), {
-      displayName: form.fullName.trim(),
-      email: currentUser.email,
-      emailVerified: true,
-      authProvider,
-      mobilePrivate,
-      role: "zimmedar",
-      status: "pending",
-      createdAt: serverTimestamp(),
-    });
-    await batch.commit();
+    if (result.existing && result.status !== "pending") {
+      setExistingRequest(true);
+      throw new Error(`A verification request already exists with status “${String(result.status)}”. Sign in to view its status.`);
+    }
     localStorage.removeItem("mcm-zimmedar-registration-draft");
     setExistingRequest(true);
     setStep("submitted");
@@ -204,11 +177,9 @@ export default function ZimmedarRegistration() {
     setBusy(true); setError(""); setNotice("");
     try {
       const googleUser = await signInWithGoogle();
-      const [profile, request] = await Promise.all([
-        getDoc(doc(db, "users", googleUser.uid)),
-        getDoc(doc(db, "zimmedar_requests", googleUser.uid)),
-      ]);
-      if (profile.exists() || request.exists()) {
+      const account = await fetchZimmedarAccount(googleUser);
+      const profileStatus = typeof account.profile?.status === "string" ? account.profile.status : "";
+      if (account.request || (profileStatus && profileStatus !== "pending")) {
         router.push("/zimmedar/login");
         return;
       }
@@ -247,7 +218,7 @@ export default function ZimmedarRegistration() {
           {error && <ErrorMessage message={error} />}<div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"><button type="button" onClick={() => saveDraft()} className="secondary-button">Save local draft</button><button disabled={busy || existingRequest} className="primary-button">{busy ? <><LoaderCircle size={16} className="animate-spin" />Please wait…</> : <>{user ? "Submit verification request" : "Create account & verify email"}<ArrowRight size={16} /></>}</button></div>{draftSaved && <p className="mt-3 text-right text-xs text-emerald-700 dark:text-champagne">Draft saved only on this device. Your password was not saved.</p>}
         </form>}
         {step === "verify-email" && <div><button type="button" onClick={() => setStep("details")} className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500"><ArrowLeft size={14} />Edit details</button><div className="mt-7 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><Mail size={20} /></div><p className="eyebrow mt-6">Verify your account</p><h2 className="mt-2 font-display text-2xl font-bold">Check your email inbox</h2><p className="mt-3 text-sm leading-7 text-slate-500">We sent a verification link to <strong>{user?.email ?? form.email}</strong>. Open that link, return here, and confirm. Your mosque request will only be submitted after email verification.</p>{error && <ErrorMessage message={error} />}<div className="mt-7 flex flex-col gap-3 sm:flex-row"><button onClick={checkEmailAndSubmit} disabled={busy} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}I’ve verified my email</button><button onClick={resendVerification} disabled={busy} className="secondary-button">Resend email</button></div><p className="mt-5 text-[11px] leading-5 text-slate-400">No SMS or paid verification is used. If the email does not arrive, check spam or try another email account.</p></div>}
-        {step === "submitted" && <div className="py-6 text-center"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"><CheckCircle2 size={31} /></div><p className="eyebrow mt-7">Request received</p><h2 className="mt-2 font-display text-3xl font-bold">Your request is pending review.</h2><p className="mx-auto mt-4 max-w-md text-sm leading-7 text-slate-500">Your email is verified. The Super Admin will independently contact the mosque committee before making a decision. Email verification alone does not prove mosque authority.</p><div className="mx-auto mt-7 max-w-md rounded-2xl border bg-emerald-950/[.025] p-5 text-left dark:bg-white/[.025]"><div className="flex gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-champagne-dark" /><div><p className="text-sm font-bold">What happens next?</p><p className="mt-1 text-xs leading-5 text-slate-500">We verify your role with the mosque committee. If approved, your account receives a unique Mosque ID and restricted access. If more evidence is needed, the team will contact you outside the app.</p></div></div></div><Link href="/zimmedar/login" className="primary-button mt-8">Sign in to view status<ArrowRight size={16} /></Link></div>}
+        {step === "submitted" && <div className="py-6 text-center"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"><CheckCircle2 size={31} /></div><p className="eyebrow mt-7">Request received</p><h2 className="mt-2 font-display text-3xl font-bold">Your request is pending review.</h2><p className="mx-auto mt-4 max-w-md text-sm leading-7 text-slate-500">Your email is verified. The Super Admin will independently contact the mosque committee before making a decision. Email verification alone does not prove mosque authority.</p><div className="mx-auto mt-7 max-w-md rounded-2xl border bg-emerald-950/[.025] p-5 text-left dark:bg-white/[.025]"><div className="flex gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-champagne-dark" /><div><p className="text-sm font-bold">What happens next?</p><p className="mt-1 text-xs leading-5 text-slate-500">We verify your role with the mosque committee. If approved, your account receives a unique Mosque ID and restricted access. If more evidence is needed, the request appears in your account status and review conversation when you sign in.</p></div></div></div><Link href="/zimmedar/login" className="primary-button mt-8">Sign in to view status<ArrowRight size={16} /></Link></div>}
       </section>
     </main>
   </div>;

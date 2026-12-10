@@ -95,7 +95,11 @@ export default function SuperAdminDashboard() {
       ? { action: "review", ...payload }
       : name === "setZimmedarAccountStatus"
         ? { action: "setStatus", ...payload }
-        : null;
+        : name === "getReviewThread"
+          ? { action: "getThread", ...payload }
+          : name === "sendReviewMessage"
+            ? { action: "message", ...payload }
+            : null;
     if (action) {
       const response = await fetch("/api/admin/zimmedar-actions", {
         method: "POST",

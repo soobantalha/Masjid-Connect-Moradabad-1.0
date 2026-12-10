@@ -90,4 +90,40 @@ export const zimmedarAdminActionSchema = z.discriminatedUnion("action", [
     uid: z.string().trim().min(3).max(128),
     status: z.enum(["active", "suspended", "revoked", "reverification-required"]),
   }).strict(),
+  z.object({
+    action: z.literal("getThread"),
+    requestId: z.string().trim().min(3).max(128),
+  }).strict(),
+  z.object({
+    action: z.literal("message"),
+    requestId: z.string().trim().min(3).max(128),
+    message: z.string().trim().min(1).max(2000),
+  }).strict(),
 ]);
+
+export const zimmedarRegistrationSchema = z.object({
+  idToken: idTokenSchema,
+  fullName: z.string().trim().min(3).max(120),
+  mobile: z.string().trim().min(10).max(20),
+  mosqueName: z.string().trim().min(3).max(180),
+  mosqueAddress: z.string().trim().min(10).max(500),
+  locality: z.string().trim().min(2).max(160),
+  position: z.string().trim().min(2).max(120),
+  officialPhone: z.string().trim().max(30).optional().default(""),
+}).strict();
+
+export const reviewThreadRequestSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("get"),
+    idToken: idTokenSchema,
+  }).strict(),
+  z.object({
+    action: z.literal("reply"),
+    idToken: idTokenSchema,
+    message: z.string().trim().min(1).max(2000),
+  }).strict(),
+]);
+
+export const zimmedarPrayerTimesSchema = z.object({
+  timings: dailyPrayersSchema,
+}).strict();

@@ -123,7 +123,25 @@ function TimingEditor({ timings, onSave }: { timings: DailyPrayers; onSave: (tim
   const [error, setError] = useState("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(timings);
   function update(name: PrayerName, field: "azaan" | "jamaat", value: string) { setDraft((current) => ({ ...current, [name]: { ...current[name], [field]: value || undefined } })); }
-  async function publish() { setError(""); setBusy(true); try { if (functions) { const callable = httpsCallable(functions, "updatePrayerTimes"); await callable({ timings: draft }); } onSave(draft); } catch (cause) { setError(cause instanceof Error ? cause.message : "Publishing failed. No changes were saved."); } finally { setBusy(false); } }
+  async function publish() {
+    setError("");
+    setBusy(true);
+    try {
+      const response = await fetch("/api/zimmedar/prayer-times", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ timings: draft }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Publishing failed. No changes were saved.");
+      onSave(draft);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Publishing failed. No changes were saved.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return <><PageHeader eyebrow="Daily schedule" title="Azaan & Jamaat timings" description="Set congregation times separately from Azaan. Every published update stores old values, new values, actor and timestamp." action={<button disabled={!dirty || busy} onClick={publish} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}{"Publish verified timings"}</button>} />
     <div className="solid-card overflow-hidden rounded-[28px]"><div className="hidden grid-cols-[1fr_1fr_1fr] gap-4 border-b bg-emerald-950/[.025] px-6 py-4 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400 dark:bg-white/[.025] sm:grid"><span>Prayer</span><span>Azaan time</span><span>Jamaat time</span></div><div className="divide-y">{PRAYER_ORDER.map((name) => <div key={name} className="grid gap-3 p-5 sm:grid-cols-[1fr_1fr_1fr] sm:items-center sm:gap-4 sm:px-6"><div><p className="text-sm font-bold">{PRAYER_LABELS[name].en}</p><p className="mt-0.5 font-serif text-[11px] text-slate-400">{PRAYER_LABELS[name].arabic}</p></div><label><span className="label sm:hidden">Azaan</span><input type="time" value={draft[name].azaan} onChange={(e) => update(name, "azaan", e.target.value)} className="field" required /></label><label><span className="label sm:hidden">Jamaat</span><input type="time" value={draft[name].jamaat ?? ""} onChange={(e) => update(name, "jamaat", e.target.value)} disabled={name === "sunrise"} className="field disabled:opacity-40" placeholder="Not applicable" /></label></div>)}</div></div>
     <div className="mt-5 flex gap-3 rounded-2xl border border-champagne/30 bg-champagne/10 p-4 text-xs leading-5 text-slate-600 dark:text-slate-300"><CircleAlert size={16} className="mt-0.5 shrink-0 text-champagne-dark" /><p>Sunrise is displayed for information and has no Jamaat. Your mosque remains responsible for checking every time before publication. Calculated city estimates are never presented as your verified congregation schedule.</p></div>{error && <p className="mt-4 text-sm text-rose-600">{error}</p>}

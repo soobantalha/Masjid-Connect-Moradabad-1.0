@@ -18,6 +18,16 @@ class ActionError extends Error {
   }
 }
 
+function serializeMessage(doc: FirebaseFirestore.QueryDocumentSnapshot) {
+  const data = doc.data();
+  return {
+    id: doc.id,
+    body: typeof data.body === "string" ? data.body : "",
+    senderRole: data.senderRole === "zimmedar" ? "zimmedar" : "superAdmin",
+    createdAt: typeof data.createdAt?.toDate === "function" ? data.createdAt.toDate().toISOString() : null,
+  };
+}
+
 async function requireSuperAdmin() {
   const auth = getFirebaseAdminAuth();
   if (!auth) return null;
@@ -79,8 +89,81 @@ export async function POST(request: Request) {
       return jsonResponse({ success: true, status });
     }
 
+    if (body.data.action === "getThread") {
+      const { requestId } = body.data;
+      const requestRef = db.collection("zimmedar_requests").doc(requestId);
+      const snap = await requestRef.get();
+      if (!snap.exists) throw new ActionError("Zimmedar request not found.", 404);
+      const data = snap.data()!;
+      const messages = await requestRef.collection("messages").orderBy("createdAt", "asc").limit(100).get();
+      return jsonResponse({
+        request: {
+          status: typeof data.status === "string" ? data.status : "pending",
+          reviewNote: typeof data.reviewNote === "string" ? data.reviewNote : "",
+        },
+        messages: messages.docs.map(serializeMessage),
+      });
+    }
+
+    if (body.data.action === "message") {
+      const { requestId, message } = body.data;
+      const requestRef = db.collection("zimmedar_requests").doc(requestId);
+      const snap = await requestRef.get();
+      if (!snap.exists) throw new ActionError("Zimmedar request not found.", 404);
+      const data = snap.data()!;
+      const status = typeof data.status === "string" ? data.status : "pending";
+      if (status !== "pending" && status !== "evidence-requested") {
+        throw new ActionError("Pre-approval notes can only be sent while a request is awaiting review.", 409);
+      }
+      const ownerUid = typeof data.ownerUid === "string" ? data.ownerUid : requestId;
+      if (ownerUid !== requestId) {
+        throw new ActionError("The request owner does not match its account ID.", 409);
+      }
+      const profileRef = db.collection("users").doc(ownerUid);
+      const profileSnap = await profileRef.get();
+      const batch = db.batch();
+      batch.set(requestRef.collection("messages").doc(), {
+        body: message,
+        senderRole: "superAdmin",
+        senderUid: actor.uid,
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      batch.set(requestRef, {
+        status,
+        reviewNote: message,
+        lastMessage: message,
+        lastMessageAt: FieldValue.serverTimestamp(),
+        lastMessageBy: "superAdmin",
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      // Mirror the latest note onto the private pre-approval profile so the
+      // applicant's account/status view has it even before opening the thread.
+      batch.set(profileRef, {
+        ...(profileSnap.exists ? {} : {
+          displayName: typeof data.fullName === "string" ? data.fullName : "Zimmedar applicant",
+          email: typeof data.email === "string" ? data.email : null,
+          emailVerified: data.emailVerified === true,
+          authProvider: data.authProvider === "google.com" ? "google.com" : "password",
+          mobilePrivate: typeof data.mobilePrivate === "string" ? data.mobilePrivate : "",
+          role: "zimmedar",
+          status: "pending",
+          createdAt: FieldValue.serverTimestamp(),
+        }),
+        reviewNote: message,
+        reviewStatus: status,
+        lastReviewMessage: message,
+        lastReviewMessageAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      await batch.commit();
+      return jsonResponse({ success: true });
+    }
+
     const { requestId, decision, reason } = body.data;
     const requestRef = db.collection("zimmedar_requests").doc(requestId);
+    if (decision === "evidence-requested" && !reason.trim()) {
+      throw new ActionError("Write what evidence is required before requesting it.", 400);
+    }
 
     if (decision === "approved") {
       const initial = await requestRef.get();
@@ -88,6 +171,9 @@ export async function POST(request: Request) {
       const initialData = initial.data()!;
       if (typeof initialData.ownerUid !== "string" || typeof initialData.email !== "string") {
         throw new ActionError("The applicant account details are incomplete.", 409);
+      }
+      if (initialData.ownerUid !== requestId) {
+        throw new ActionError("The request owner does not match its account ID.", 409);
       }
       const authUser = await auth.getUser(initialData.ownerUid);
       if (!authUser.emailVerified) throw new ActionError("The applicant email is not verified.", 409);
@@ -119,6 +205,11 @@ export async function POST(request: Request) {
       }
       ownerUid = typeof data.ownerUid === "string" ? data.ownerUid : "";
       if (!ownerUid) throw new ActionError("The applicant account is missing.", 409);
+      if (ownerUid !== requestId) {
+        throw new ActionError("The request owner does not match its account ID.", 409);
+      }
+
+      const messageBody = reason || (decision === "approved" ? "Your request has been approved." : decision === "rejected" ? "Your request has been rejected." : "Additional evidence is required.");
 
       if (decision === "approved" && mosqueId) {
         transaction.set(db.collection("mosques").doc(mosqueId), {
@@ -157,13 +248,32 @@ export async function POST(request: Request) {
         });
       }
 
+      // Keep the private profile's review state in sync with the request.
+      // The profile exists from registration; this also repairs older requests
+      // whose pre-approval profile was not created by the former client flow.
+      transaction.set(db.collection("users").doc(ownerUid), {
+        reviewNote: reason,
+        reviewStatus: decision,
+        lastReviewMessage: messageBody,
+        lastReviewMessageAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
       transaction.set(requestRef, {
         status: decision,
         reviewedBy: actor.uid,
         reviewedAt: FieldValue.serverTimestamp(),
         reviewNote: reason,
         mosqueId,
+        lastMessage: messageBody,
+        lastMessageAt: FieldValue.serverTimestamp(),
+        lastMessageBy: "superAdmin",
       }, { merge: true });
+      transaction.set(requestRef.collection("messages").doc(), {
+        body: messageBody,
+        senderRole: "superAdmin",
+        senderUid: actor.uid,
+        createdAt: FieldValue.serverTimestamp(),
+      });
       transaction.set(db.collection("verification_history").doc(), {
         requestId,
         decision,

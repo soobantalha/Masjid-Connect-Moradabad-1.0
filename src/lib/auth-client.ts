@@ -93,3 +93,23 @@ export function authErrorMessage(cause: unknown, fallback = "Authentication fail
   if (!code && cause instanceof Error && cause.message.trim()) return cause.message;
   return fallback;
 }
+
+export type ZimmedarAccountRecord = Record<string, unknown> | null;
+
+export async function fetchZimmedarAccount(user: User) {
+  const response = await fetch("/api/zimmedar/account", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idToken: await user.getIdToken(true) }),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(typeof result.error === "string" ? result.error : "Your account status could not be verified.");
+  }
+  return result as {
+    profile: ZimmedarAccountRecord;
+    request: ZimmedarAccountRecord;
+    emailVerified: boolean;
+  };
+}

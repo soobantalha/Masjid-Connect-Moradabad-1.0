@@ -2,7 +2,7 @@
 
 **Product:** Masjid Connect Moradabad  
 **Company:** Sooban Talha Technologies  
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 ## Current status
 
@@ -46,7 +46,7 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Validation evidence
 
-- `npm test`: **34/34 passed** across 7 test files.
+- `npm test`: **53/53 passed** across 11 test files.
 - `npx tsc --noEmit`: **passed**.
 - `npm run build`: **passed** after demo removal and the browser Firebase env fix; 23 static pages plus dynamic admin, Zimmedar and session routes, sitemap, robots and a valid manifest were emitted. Local Chromium verification confirmed the Google button is enabled, a popup opens, and no React hydration error occurs.
 - `npm --prefix functions run lint`: **passed**.
@@ -73,7 +73,10 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 - Fixed the deployed Google button being disabled: browser bundles now receive direct public Firebase variable values instead of an empty `process.env` object.
 - Fixed `manifest.webmanifest` returning `{}` and service-worker `Response body is already used` errors.
 - Removed production console noise from undeployed visitor-analytics callables, the deprecated Apple-only web-app meta and unsupported Permissions-Policy token. Analytics is now explicitly opt-in after Cloud Functions deployment.
-- Added a verified Next.js server route for Zimmedar approval, rejection, evidence requests and suspension. Registration now writes its request/profile atomically and surfaces permission-denied or existing-request states instead of a generic failure. Core approval no longer depends on Cloud Functions/Blaze; it validates the Super Admin session, applicant email, request state, mosque assignment, claims, audit log and token revocation. Admin UI now reports server errors instead of only changing local state.
+- Added verified Next.js server routes for Zimmedar registration, account status, review conversation, approval, suspension and prayer-time publication. Registration now creates the request and pending private profile atomically on the server, so a profile exists before approval and client Firestore write permission is no longer the registration bottleneck.
+- Super Admin pre-approval messages and evidence requests are stored in the private request thread and mirrored to the applicant profile. The Zimmedar account shows the note/status and accepts replies while the request is pending or evidence-requested; a reply returns it to the pending review queue without granting dashboard access. Rejected/approved applicants cannot reopen a request through the reply route.
+- Prayer updates no longer call the undeployed `updatePrayerTimes` callable. They use a same-origin verified route, eliminating the reported browser CORS dependency while preserving session, role, email, active-profile and mosque-isolation checks. The route writes the schedule, update history, audit log and Sheets queue atomically.
+- Fixed account status precedence so a stale approved request cannot hide a suspended/revoked profile. Core approval still requires manual Super Admin review, verified email, matching claims and audit records; admin UI reports server errors instead of only changing local state.
 
 - Fixed Vercel final-tracing ENOENT for the obsolete `(dashboard)` route-group client-reference manifest by removing the stale route-group directory and keeping the canonical `/admin` page. Build tracing was not disabled and admin functionality was preserved.
 - Removed mobile/Flutter and QR code as requested. No mobile or QR compatibility guarantee remains.
@@ -83,10 +86,10 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Next execution step
 
-1. Review and commit the production-only Firebase, demo-removal and earlier web/security fixes on the existing `master` branch.
-2. Create/push the private GitHub repository and import it into Vercel.
-3. Add the public Firebase values and server-only Admin service-account variables to Vercel, then redeploy.
-4. Deploy Firestore rules/indexes and Cloud Functions.
-5. Optionally run the Google Sheets Apps Script bootstrap, then save its registry JSON and run `npm --prefix functions run bootstrap-firestore` with project confirmation.
-6. Create and verify `soobantalhashamsi1@gmail.com` in Firebase Authentication, bootstrap it with `npm --prefix functions run bootstrap-admin`, sign out/in and test `/admin/login`.
-7. Execute the live email/Google/password-reset/approval/suspension/Sheets/security checklist in `docs/TESTING.md`.
+1. Copy the changed files from `masjid-connect-zimmedar-fix.zip` into the Windows repository and commit/push them.
+2. Redeploy Vercel. The live site was still returning 404 for the new registration/account/review-thread/prayer-times routes at the latest check, so the latest source is not live yet.
+3. Deploy Firestore rules/indexes with `npx firebase-tools deploy --project namaz-timing-mbd --only firestore:rules,firestore:indexes`.
+4. Verify `FIREBASE_PROJECT_ID` and server-only `FIREBASE_SERVICE_ACCOUNT_JSON` remain configured in Vercel; never expose the service account through `NEXT_PUBLIC_`.
+5. Run the live registration → pre-approval note/evidence → Zimmedar reply → manual approval → sign-out/in → prayer-time publication checklist. Confirm the browser no longer calls `updatePrayerTimes`.
+6. Preserve the working Super Admin and Google sign-in flows; if approval or prayer publication returns a server error, check the Vercel function logs without sharing credentials.
+7. Cloud Functions/Sheets/notifications remain separately deployment-dependent and must not be described as live until verified.
