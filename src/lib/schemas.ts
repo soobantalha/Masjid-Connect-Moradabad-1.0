@@ -85,7 +85,7 @@ export const visitorProfileSchema = z.object({
   name: z.string().trim().min(2).max(80),
   preferredMosqueId: z.string().trim().min(3).max(128).optional(),
   preferredMosqueName: z.string().trim().min(2).max(180).optional(),
-  locale: z.enum(["en", "hi", "ur"]).default("en"),
+  locale: z.enum(["en", "ar"]).default("en"),
   // Kept optional for older installed clients. New clients send the profile
   // directly to Sheets without an extra reporting-consent step.
   consentToSheets: z.literal(true).optional(),

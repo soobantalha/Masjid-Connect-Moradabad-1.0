@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, CloudUpload, Globe2, LoaderCircle, Moon, RefreshCw, ShieldCheck, Smartphone, Trash2, UserRound } from "lucide-react";
+import { Bell, Check, CloudUpload, Globe2, LoaderCircle, Moon, RefreshCw, ShieldCheck, Smartphone, Sun, Trash2, UserRound } from "lucide-react";
 import { usePreferences } from "@/lib/preferences";
 import type { Locale } from "@/lib/i18n";
 import type { Mosque } from "@/lib/types";
@@ -19,6 +19,11 @@ import {
   type LocalVisitorProfile,
 } from "@/lib/visitor-profile";
 import { cn } from "@/lib/utils";
+
+const languages: { id: Locale; label: string; native: string }[] = [
+  { id: "en", label: "English", native: "English" },
+  { id: "ar", label: "العربية", native: "Arabic · RTL" },
+];
 
 export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }) {
   const { preferences, updatePreferences } = usePreferences();
@@ -62,12 +67,8 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
     };
 
     try {
-      // The local copy is written before any network request. Browsing never
-      // depends on this save or on the optional server/Sheets integration.
       writeLocalVisitorProfile(profile);
       setLocalProfile(profile);
-      setHasLocalState(profile);
-
       const result = await syncVisitorProfile(profile, undefined, { force: true });
       const synced: LocalVisitorProfile = {
         ...profile,
@@ -81,11 +82,7 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
         ? "Saved locally and synced directly to the restricted visitor Google Sheet."
         : "Saved locally. The visitor Google Sheet is unavailable; retry when the connection is restored.");
     } catch (error) {
-      const pending: LocalVisitorProfile = {
-        ...profile,
-        serverSynced: false,
-        syncPending: true,
-      };
+      const pending: LocalVisitorProfile = { ...profile, serverSynced: false, syncPending: true };
       writeLocalVisitorProfile(pending);
       setLocalProfile(pending);
       setProfileMessage(error instanceof Error
@@ -94,10 +91,6 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
     } finally {
       setSyncBusy(false);
     }
-  }
-
-  function setHasLocalState(profile: LocalVisitorProfile | null) {
-    setLocalProfile(profile);
   }
 
   async function deleteServerProfile() {
@@ -147,27 +140,40 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
     location.reload();
   }
 
-  return <div className="page-shell max-w-4xl py-10 sm:py-14">
-    <div className="flex items-center gap-4"><BrandMark size={54} /><div><p className="eyebrow">On this device</p><h1 className="mt-1 font-display text-3xl font-bold tracking-[-.04em] sm:text-4xl">Visitor preferences</h1></div></div>
-    <p className="mt-5 text-sm leading-7 text-slate-500">Personalise Masjid Connect without creating an account. Your name and favourite mosque are written directly to the restricted visitor Google Sheet; Firebase Firestore is not used for visitor profiles.</p>
+  return <div className="page-shell max-w-5xl pb-6 pt-7 sm:pt-10">
+    <div className="flex items-center gap-4"><BrandMark size={56} /><div><p className="eyebrow">On this device</p><h1 className="mt-1 font-display text-[32px] font-bold leading-tight tracking-[-.045em] sm:text-4xl">Settings</h1></div></div>
+    <p className="mt-4 max-w-2xl text-[15px] leading-7 text-slate-500">Personalise Masjid Connect without creating an account. Your name and favourite mosque go directly to the restricted visitor Google Sheet; Firestore is not used for visitor profiles.</p>
 
-    <div className="mt-8 grid gap-6 md:grid-cols-[1fr_300px]"><div className="space-y-5">
-      <section className="solid-card rounded-[26px] p-6">
-        <div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><UserRound size={17} className="text-champagne-dark" /><h2 className="font-display font-bold">Profile & favourite</h2></div><span className={cn("rounded-full px-3 py-1 text-[9px] font-bold", localProfile?.syncPending ? "bg-amber-100 text-amber-800" : localProfile ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500")}>{syncStatus}</span></div>
-        <label className="mt-5 block"><span className="label">Your name *</span><input className="field" value={preferences.optionalName ?? ""} onChange={(event) => updatePreferences({ optionalName: event.target.value })} maxLength={60} minLength={2} required placeholder="Enter your name" /></label>
-        <label className="mt-4 block"><span className="label">Favourite mosque</span><select className="field" value={preferences.favouriteMosqueId ?? ""} onChange={(event) => updatePreferences({ favouriteMosqueId: event.target.value || undefined })}><option value="">No favourite selected</option>{mosques.map((mosque) => <option key={mosque.id} value={mosque.id}>{mosque.name} · {mosque.locality}</option>)}</select></label>
-        <div className="mt-4 flex items-start gap-3 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]"><ShieldCheck size={16} className="mt-0.5 shrink-0 text-emerald-700 dark:text-champagne" /><p className="text-[11px] leading-5 text-slate-500">Your name and favourite mosque are sent straight to our restricted Google Sheet. No email, phone, precise location or Firestore visitor record is created.</p></div>
-        <button onClick={saveProfile} disabled={syncBusy} className="primary-button mt-4 w-full">{syncBusy ? <LoaderCircle size={16} className="animate-spin" /> : <CloudUpload size={16} />}{localProfile?.syncPending ? "Retry Google Sheets sync" : "Save & sync to Google Sheets"}</button>
-        {profileMessage && <p className="mt-3 rounded-xl bg-emerald-950/[.03] p-3 text-xs leading-5 text-slate-500 dark:bg-white/5">{profileMessage}</p>}
-        {localProfile && <button onClick={deleteServerProfile} disabled={syncBusy} className="mt-3 flex w-full items-center justify-center gap-1.5 text-center text-[11px] font-semibold text-slate-400 underline decoration-slate-300 underline-offset-4 hover:text-rose-600"><RefreshCw size={11} />Remove my synced visitor row</button>}
-      </section>
+    <div className="mt-7 grid gap-5 md:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="space-y-5">
+        <section className="solid-card rounded-[26px] p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-emerald-950/[.055] text-emerald-800 dark:bg-white/[.06] dark:text-champagne"><UserRound size={20} /></span><h2 className="font-display text-[21px] font-bold tracking-[-.025em]">Profile & favourite</h2></div>
+            <span className={cn("rounded-full px-3 py-1.5 text-[12px] font-bold", localProfile?.syncPending ? "bg-amber-100 text-amber-800" : localProfile ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500")}>{syncStatus}</span>
+          </div>
+          <label className="mt-6 block"><span className="label">Your name *</span><input className="field" value={preferences.optionalName ?? ""} onChange={(event) => updatePreferences({ optionalName: event.target.value })} maxLength={60} minLength={2} required placeholder="Enter your name" /></label>
+          <label className="mt-5 block"><span className="label">Favourite mosque</span><select className="field" value={preferences.favouriteMosqueId ?? ""} onChange={(event) => updatePreferences({ favouriteMosqueId: event.target.value || undefined })}><option value="">No favourite selected</option>{mosques.map((mosque) => <option key={mosque.id} value={mosque.id}>{mosque.name} · {mosque.locality}</option>)}</select></label>
+          <div className="mt-5 flex items-start gap-3 rounded-[18px] bg-emerald-950/[.03] p-4 dark:bg-white/[.035]"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-emerald-700 dark:text-champagne" /><p className="text-[13px] leading-6 text-slate-500">Your name and favourite mosque are sent straight to our restricted Google Sheet. No email, phone, precise location or Firestore visitor record is created.</p></div>
+          <button onClick={saveProfile} disabled={syncBusy} className="primary-button mt-5 w-full">{syncBusy ? <LoaderCircle size={18} className="animate-spin" /> : <CloudUpload size={18} />}{localProfile?.syncPending ? "Retry Google Sheets sync" : "Save & sync to Google Sheets"}</button>
+          {profileMessage && <p className="mt-3 rounded-[15px] bg-emerald-950/[.035] p-3.5 text-[13px] leading-6 text-slate-500 dark:bg-white/5">{profileMessage}</p>}
+          {localProfile && <button onClick={deleteServerProfile} disabled={syncBusy} className="mt-2 flex min-h-11 w-full items-center justify-center gap-2 text-center text-[13px] font-semibold text-slate-400 underline decoration-slate-300 underline-offset-4 hover:text-rose-600"><RefreshCw size={14} />Remove my synced visitor row</button>}
+        </section>
 
-      <section className="solid-card rounded-[26px] p-6"><div className="flex items-center gap-2"><Globe2 size={17} className="text-champagne-dark" /><h2 className="font-display font-bold">Language & appearance</h2></div><div className="mt-5 grid grid-cols-3 gap-2">{([{ id: "en", label: "English" }, { id: "hi", label: "हिन्दी" }, { id: "ur", label: "اردو" }] as { id: Locale; label: string }[]).map((language) => <button key={language.id} onClick={() => updatePreferences({ locale: language.id })} className={cn("rounded-2xl border px-3 py-3 text-sm font-semibold", preferences.locale === language.id ? "border-champagne bg-champagne/15 text-emerald-950 dark:text-champagne" : "text-slate-500")}>{language.label}</button>)}</div><div className="mt-4 grid grid-cols-3 gap-2">{(["light", "dark", "system"] as const).map((theme) => <button key={theme} onClick={() => updatePreferences({ theme })} className={cn("flex items-center justify-center gap-1.5 rounded-2xl border px-3 py-3 text-xs font-semibold capitalize", preferences.theme === theme ? "border-emerald-950 bg-emerald-950 text-white dark:border-champagne dark:bg-champagne dark:text-emerald-950" : "text-slate-500")}>{theme === "dark" && <Moon size={12} />}{theme}</button>)}</div></section>
+        <section className="solid-card rounded-[26px] p-5 sm:p-6">
+          <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-emerald-950/[.055] text-emerald-800 dark:bg-white/[.06] dark:text-champagne"><Globe2 size={20} /></span><h2 className="font-display text-[21px] font-bold tracking-[-.025em]">Language & appearance</h2></div>
+          <div className="mt-5 grid grid-cols-2 gap-2.5">{languages.map((language) => <button key={language.id} onClick={() => updatePreferences({ locale: language.id })} className={cn("relative min-h-[74px] rounded-[18px] border px-4 py-3 text-left transition", preferences.locale === language.id ? "border-champagne bg-champagne/12" : "bg-white/45 dark:bg-white/[.025]")}><span className="block text-[16px] font-bold">{language.label}</span><span className="mt-0.5 block text-[12px] text-slate-500">{language.native}</span>{preferences.locale === language.id && <Check size={17} className="absolute right-3 top-3 text-champagne-dark" />}</button>)}</div>
+          <div className="mt-4 grid grid-cols-3 gap-2.5">{(["light", "dark", "system"] as const).map((theme) => <button key={theme} onClick={() => updatePreferences({ theme })} className={cn("flex min-h-[52px] items-center justify-center gap-2 rounded-[16px] border px-2 text-[14px] font-semibold capitalize", preferences.theme === theme ? "border-emerald-950 bg-emerald-950 text-white dark:border-champagne dark:bg-champagne dark:text-emerald-950" : "text-slate-500")}>{theme === "dark" ? <Moon size={16} /> : theme === "light" ? <Sun size={16} /> : <Smartphone size={16} />}{theme}</button>)}</div>
+        </section>
 
-      <section className="solid-card rounded-[26px] p-6"><div className="flex items-center gap-2"><Bell size={17} className="text-champagne-dark" /><h2 className="font-display font-bold">Notification categories</h2></div><div className="mt-4 divide-y">{([{ key: "prayerChanges", label: "Prayer timing changes", text: "When your favourite mosque publishes a meaningful update." }, { key: "events", label: "Events & reminders", text: "Mosque programmes and city-wide community events." }, { key: "announcements", label: "Mosque announcements", text: "General updates from your selected mosque." }, { key: "emergency", label: "Emergency announcements", text: "Urgent information explicitly marked by an authorised publisher." }] as const).map((item) => <div key={item.key} className="flex items-center justify-between gap-4 py-4"><div><p className="text-xs font-bold">{item.label}</p><p className="mt-1 text-[10px] leading-4 text-slate-400">{item.text}</p></div><button role="switch" aria-label={item.label} aria-checked={preferences.notifications[item.key]} onClick={() => updatePreferences({ notifications: { ...preferences.notifications, [item.key]: !preferences.notifications[item.key] } })} className={cn("relative h-7 w-12 shrink-0 rounded-full transition", preferences.notifications[item.key] ? "bg-emerald-800" : "bg-slate-300")}><span className={cn("absolute top-1 h-5 w-5 rounded-full bg-white transition", preferences.notifications[item.key] ? "left-6" : "left-1")} /></button></div>)}</div><button onClick={enablePush} disabled={pushBusy || !isFirebaseConfigured} className="primary-button mt-5 w-full">{pushBusy ? <LoaderCircle size={16} className="animate-spin" /> : <Smartphone size={16} />}{isFirebaseConfigured ? "Enable browser push" : "Push unavailable until Firebase is configured"}</button>{message && <p className="mt-3 rounded-xl bg-emerald-950/[.03] p-3 text-xs leading-5 text-slate-500 dark:bg-white/5">{message}</p>}</section>
-    </div>
+        <section className="solid-card rounded-[26px] p-5 sm:p-6">
+          <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-emerald-950/[.055] text-emerald-800 dark:bg-white/[.06] dark:text-champagne"><Bell size={20} /></span><h2 className="font-display text-[21px] font-bold tracking-[-.025em]">Notifications</h2></div>
+          <div className="mt-4 divide-y">{([{ key: "prayerChanges", label: "Prayer timing changes", text: "When your favourite mosque publishes a meaningful update." }, { key: "events", label: "Events & reminders", text: "Mosque programmes and city-wide community events." }, { key: "announcements", label: "Mosque announcements", text: "General updates from your selected mosque." }, { key: "emergency", label: "Emergency announcements", text: "Urgent information explicitly marked by an authorised publisher." }] as const).map((item) => <div key={item.key} className="flex items-center justify-between gap-4 py-4"><div className="min-w-0"><p className="text-[15px] font-semibold">{item.label}</p><p className="mt-1 text-[13px] leading-5 text-slate-500">{item.text}</p></div><button role="switch" aria-label={item.label} aria-checked={preferences.notifications[item.key]} onClick={() => updatePreferences({ notifications: { ...preferences.notifications, [item.key]: !preferences.notifications[item.key] } })} className="relative h-11 w-[64px] shrink-0"><span className={cn("absolute inset-x-0 top-1.5 mx-auto h-8 w-[54px] rounded-full transition", preferences.notifications[item.key] ? "bg-emerald-700" : "bg-slate-300 dark:bg-white/20")} /><span className={cn("absolute top-[10px] h-6 w-6 rounded-full bg-white shadow transition-all", preferences.notifications[item.key] ? "left-[31px]" : "left-[9px]")} /></button></div>)}</div>
+          <button onClick={enablePush} disabled={pushBusy || !isFirebaseConfigured} className="primary-button mt-5 w-full">{pushBusy ? <LoaderCircle size={18} className="animate-spin" /> : <Smartphone size={18} />}{isFirebaseConfigured ? "Enable browser push" : "Push unavailable until Firebase is configured"}</button>
+          {message && <p className="mt-3 rounded-[15px] bg-emerald-950/[.035] p-3.5 text-[13px] leading-6 text-slate-500 dark:bg-white/5">{message}</p>}
+        </section>
+      </div>
 
-    <aside className="space-y-5"><PrivacyNote /><div className="solid-card rounded-[26px] p-5"><ShieldCheck size={19} className="text-champagne-dark" /><h3 className="mt-3 font-display font-bold">Your data controls</h3><p className="mt-2 text-xs leading-6 text-slate-500">You can clear saved preferences, favourites and the local timetable cache at any time. Use the synced-row control first if you also want to remove the visitor row from Google Sheets.</p><button onClick={clearLocalData} className="secondary-button mt-4 w-full !min-h-10 !text-xs"><Trash2 size={14} />Clear local preferences</button></div></aside>
+      <aside className="space-y-5"><PrivacyNote /><div className="solid-card rounded-[24px] p-5"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-champagne/15 text-champagne-dark"><ShieldCheck size={21} /></span><h3 className="mt-4 font-display text-[20px] font-bold">Your data controls</h3><p className="mt-2 text-[14px] leading-6 text-slate-500">Clear saved preferences, favourites and the local timetable cache at any time. Remove the synced visitor row first if you also want it deleted from Google Sheets.</p><button onClick={clearLocalData} className="secondary-button mt-4 w-full !text-[14px]"><Trash2 size={16} />Clear local preferences</button></div></aside>
     </div>
   </div>;
 }

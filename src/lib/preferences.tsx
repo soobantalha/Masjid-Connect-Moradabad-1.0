@@ -29,7 +29,17 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     let restored = DEFAULT_PREFERENCES;
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) restored = { ...DEFAULT_PREFERENCES, ...JSON.parse(saved) };
+      if (saved) {
+        const parsed = JSON.parse(saved) as Partial<VisitorPreferences>;
+        restored = {
+          ...DEFAULT_PREFERENCES,
+          ...parsed,
+          // Older builds offered Hindi and Urdu. Migrate those saved choices
+          // safely instead of leaving an unsupported locale in the UI.
+          locale: parsed.locale === "ar" ? "ar" : "en",
+          theme: parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system" ? parsed.theme : "system",
+        };
+      }
     } catch {
       // Local preferences are optional; the app remains usable when storage is blocked.
     }
@@ -101,7 +111,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
     document.documentElement.lang = preferences.locale;
-    document.documentElement.dir = preferences.locale === "ur" ? "rtl" : "ltr";
+    document.documentElement.dir = preferences.locale === "ar" ? "rtl" : "ltr";
     const dark = preferences.theme === "dark" || (preferences.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
   }, [preferences, ready]);

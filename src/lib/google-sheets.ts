@@ -1156,7 +1156,7 @@ export async function readVisitorProfilesFromSheets(limit = 1000): Promise<Visit
       name: String(row[headers.indexOf("name")] ?? ""),
       preferredMosqueId: String(row[headers.indexOf("preferredMosqueId")] ?? "") || undefined,
       preferredMosqueName: String(row[headers.indexOf("preferredMosqueName")] ?? "") || undefined,
-      locale: ["en", "hi", "ur"].includes(String(row[headers.indexOf("locale")])) ? String(row[headers.indexOf("locale")]) as "en" | "hi" | "ur" : "en",
+      locale: ["en", "ar"].includes(String(row[headers.indexOf("locale")])) ? String(row[headers.indexOf("locale")]) as "en" | "ar" : "en",
       source: String(row[headers.indexOf("source")] ?? "") || undefined,
       createdAt: String(row[headers.indexOf("createdAt")] ?? "") || undefined,
       updatedAt: String(row[headers.indexOf("updatedAt")] ?? "") || undefined,

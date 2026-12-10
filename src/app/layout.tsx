@@ -42,7 +42,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#F7F5EF" }, { media: "(prefers-color-scheme: dark)", color: "#0C2923" }],
+  themeColor: [{ media: "(prefers-color-scheme: light)", color: "#F6F7F5" }, { media: "(prefers-color-scheme: dark)", color: "#05120E" }],
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -52,7 +53,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <PreferencesProvider>
           <a href="#main-content" className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-full bg-emerald-950 px-5 py-3 text-sm text-white focus:translate-y-0">Skip to content</a>
           <SiteHeader />
-          <main id="main-content" className="pb-24 md:pb-0">{children}</main>
+          <main id="main-content" className="min-h-[70vh] pb-28 md:pb-0">{children}</main>
           <SiteFooter />
           <MobileDock />
           <CommandPalette />

@@ -16,6 +16,27 @@ A Vercel tracing failure for `.next/server/app/admin/(dashboard)/page_client-ref
 
 External integrations are not operational until the owner configures and deploys them. Live provider, Firestore deployment, Functions, Sheets and Vercel tests remain credential-dependent. Authentication/Firestore can use Spark, but Cloud Functions cannot be newly deployed on Spark; the no-billing constraint therefore blocks live callable approval/status/scheduled/Sheets Functions until a Spark-compatible server backend is implemented or the owner approves a plan change.
 
+## Premium “Noor” mobile GUI overhaul (2026-12-10)
+
+### Implemented visual and interaction redesign
+
+- Replaced the previous visual treatment with a coherent Apple iPhone-inspired design system: system/SF typography, a 16px reading base, stronger hierarchy, warm-neutral layered surfaces, deep mosque green and restrained champagne accents, larger radii, softer shadows and clear focus/press states.
+- Added a safe-area-aware translucent mobile header and floating bottom tab navigation. Public phone pages now have thumb-friendly Home, Explore, Mosques, Events and Settings navigation without changing any route.
+- Rebuilt the public experience across landing, home, directory/explore, mosque detail, events, settings, about, offline, legal and disclosure screens. Prayer countdowns, prayer-time rows, mosque cards, quick actions, announcements, event cards, forms, search/filter controls and footer links were all restyled with clearer text and usable touch targets.
+- Added polished grouped-list, sheet and segmented-control primitives. The visitor-name entry and mobile navigation now behave as native-style bottom sheets with safe-area padding; the visitor save confirmation no longer disappears mid-save when preferences update.
+- Updated Super Admin and Mosque Manager workspaces, sign-in/registration/device-verification screens, tables, navigation, search, status messages and forms for the same visual language while preserving their server-side authorization boundaries.
+- Replaced the old Hindi/Urdu locale configuration with **English and Arabic** in the translation map, locale types, validation schema, Sheets parsing and prayer labels. Arabic now sets `lang=ar` and `dir=rtl`, uses Arabic-friendly system typography, and old saved Hindi/Urdu locale values migrate safely to English rather than breaking rendering.
+- Preserved the removed home intro, visitor-name flow, Sheets-first data path, manager identity, Super Admin device verification and all existing routes. No Private Admin feature was restored and no unrelated product feature was added.
+
+### Verification for this redesign
+
+- `npm test`: **87/87 tests across 19 files passed**.
+- `npx tsc --noEmit`: **passed**.
+- `npm run build`: **passed**.
+- Local production Chromium checks at 320, 375, 390, 430, 768 and 1280px found no page-level horizontal overflow on landing, home, directory, settings and manager registration. The full public/legal/authentication route set was also checked at 390px.
+- Fresh visitor entry, save-and-continue, mobile menu, quick-search dialog, English → Arabic switching with `dir=rtl`, and dark mode were exercised in Chromium. No application JavaScript page errors were recorded in those checks.
+- The production preview remains on port 3102. Live Google Sheets authorization/synchronization remains **not tested** because real credentials/workbook sharing are not available in this environment.
+
 ## Sheets-first data minimisation, manager identity and device security (2026-12-10)
 
 ### Implemented in source

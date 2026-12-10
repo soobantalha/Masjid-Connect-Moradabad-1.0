@@ -42,7 +42,7 @@ export function readLocalVisitorProfile(): LocalVisitorProfile | null {
       id: parsed.id,
       name: parsed.name,
       preferredMosqueId: typeof parsed.preferredMosqueId === "string" ? parsed.preferredMosqueId : null,
-      locale: parsed.locale === "hi" || parsed.locale === "ur" ? parsed.locale : "en",
+      locale: parsed.locale === "ar" ? "ar" : "en",
       consentedToSheets: parsed.consentedToSheets === true,
       savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : new Date().toISOString(),
       serverSynced: parsed.serverSynced === true,

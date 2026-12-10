@@ -90,7 +90,7 @@ export interface VisitorProfile {
   name: string;
   preferredMosqueId?: string;
   preferredMosqueName?: string;
-  locale?: "en" | "hi" | "ur";
+  locale?: "en" | "ar";
   consentToSheets?: boolean;
   source?: string;
   createdAt?: string;
@@ -139,7 +139,7 @@ export interface AuditEntry {
 }
 
 export interface VisitorPreferences {
-  locale: "en" | "hi" | "ur";
+  locale: "en" | "ar";
   theme: "light" | "dark" | "system";
   favouriteMosqueId?: string;
   optionalName?: string;
@@ -157,11 +157,11 @@ export const DEFAULT_PREFERENCES: VisitorPreferences = {
   notifications: { prayerChanges: true, events: true, announcements: true, emergency: true },
 };
 
-export const PRAYER_LABELS: Record<PrayerName, { en: string; hi: string; ur: string; arabic: string }> = {
-  fajr: { en: "Fajr", hi: "फ़ज्र", ur: "فجر", arabic: "الفجر" },
-  sunrise: { en: "Sunrise", hi: "सूर्योदय", ur: "طلوعِ آفتاب", arabic: "الشروق" },
-  dhuhr: { en: "Dhuhr", hi: "ज़ुहर", ur: "ظہر", arabic: "الظهر" },
-  asr: { en: "Asr", hi: "अस्र", ur: "عصر", arabic: "العصر" },
-  maghrib: { en: "Maghrib", hi: "मग़रिब", ur: "مغرب", arabic: "المغرب" },
-  isha: { en: "Isha", hi: "इशा", ur: "عشاء", arabic: "العشاء" },
+export const PRAYER_LABELS: Record<PrayerName, { en: string; ar: string; arabic: string }> = {
+  fajr: { en: "Fajr", ar: "الفجر", arabic: "الفجر" },
+  sunrise: { en: "Sunrise", ar: "الشروق", arabic: "الشروق" },
+  dhuhr: { en: "Dhuhr", ar: "الظهر", arabic: "الظهر" },
+  asr: { en: "Asr", ar: "العصر", arabic: "العصر" },
+  maghrib: { en: "Maghrib", ar: "المغرب", arabic: "المغرب" },
+  isha: { en: "Isha", ar: "العشاء", arabic: "العشاء" },
 };

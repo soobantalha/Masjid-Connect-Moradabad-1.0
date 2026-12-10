@@ -144,7 +144,7 @@ export function formatCountdown(ms: number) {
 }
 
 export function getHijriDate(date = new Date(), locale = "en") {
-  const language = locale === "ur" ? "ur-PK" : locale === "hi" ? "hi-IN" : "en-IN";
+  const language = locale === "ar" ? "ar-SA" : "en-IN";
   return new Intl.DateTimeFormat(`${language}-u-ca-islamic`, {
     day: "numeric",
     month: "long",
