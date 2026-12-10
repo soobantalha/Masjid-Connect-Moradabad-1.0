@@ -84,6 +84,9 @@ export interface ZimmedarRequest {
   mosqueAddress: string;
   position: string;
   mosqueOfficialPhone?: string;
+  locality?: string;
+  ownerUid?: string;
+  mosqueId?: string | null;
   status: "pending" | "approved" | "rejected" | "evidence-requested" | "suspended" | "revoked";
   createdAt: string;
 }

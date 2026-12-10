@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, reload, signOut, type User } from "firebase/auth";
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, getDoc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { ArrowLeft, ArrowRight, BadgeCheck, Check, CheckCircle2, CircleAlert, Clock3, LoaderCircle, LockKeyhole, Mail } from "lucide-react";
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
 import { authErrorMessage, clearZimmedarSession, createEmailAccount, resendEmailVerification, signInWithGoogle } from "@/lib/auth-client";
@@ -100,7 +100,12 @@ export default function ZimmedarRegistration() {
     const existing = await getDoc(requestRef);
     if (existing.exists()) {
       setExistingRequest(true);
-      throw new Error("A verification request already exists for this account. Sign in to view its status.");
+      const status = existing.data()?.status;
+      if (status === "pending") {
+        setStep("submitted");
+        return;
+      }
+      throw new Error(`A verification request already exists with status “${String(status ?? "pending")}”. Sign in to view its status.`);
     }
     const mobilePrivate = normaliseIndianMobile(form.mobile)!;
     const authProvider = currentUser.providerData[0]?.providerId ?? "password";
@@ -111,7 +116,10 @@ export default function ZimmedarRegistration() {
       authProvider,
       mobilePrivate,
     };
-    await setDoc(requestRef, {
+    // Commit both records atomically so a failed profile write cannot leave a
+    // request that prevents the applicant from trying again.
+    const batch = writeBatch(db);
+    batch.set(requestRef, {
       ownerUid: currentUser.uid,
       ...common,
       mosqueName: form.mosqueName.trim(),
@@ -125,7 +133,7 @@ export default function ZimmedarRegistration() {
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    await setDoc(doc(db, "users", currentUser.uid), {
+    batch.set(doc(db, "users", currentUser.uid), {
       displayName: form.fullName.trim(),
       email: currentUser.email,
       emailVerified: true,
@@ -135,6 +143,7 @@ export default function ZimmedarRegistration() {
       status: "pending",
       createdAt: serverTimestamp(),
     });
+    await batch.commit();
     localStorage.removeItem("mcm-zimmedar-registration-draft");
     setExistingRequest(true);
     setStep("submitted");

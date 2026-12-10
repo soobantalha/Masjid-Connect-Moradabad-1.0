@@ -77,3 +77,17 @@ export const idTokenSchema = z.string().min(20).max(16_384);
 export const sessionRequestSchema = z.object({ idToken: idTokenSchema }).strict();
 
 export type SessionRequest = z.infer<typeof sessionRequestSchema>;
+
+export const zimmedarAdminActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("review"),
+    requestId: z.string().trim().min(3).max(128),
+    decision: z.enum(["approved", "rejected", "evidence-requested"]),
+    reason: z.string().trim().max(1500).optional().default(""),
+  }).strict(),
+  z.object({
+    action: z.literal("setStatus"),
+    uid: z.string().trim().min(3).max(128),
+    status: z.enum(["active", "suspended", "revoked", "reverification-required"]),
+  }).strict(),
+]);

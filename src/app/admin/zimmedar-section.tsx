@@ -7,7 +7,7 @@ import type { SectionProps } from "./management-sections";
 import { Input, Modal, PageTitle } from "./management-sections";
 import { cn } from "@/lib/utils";
 
-type Request = ZimmedarRequest & { locality?: string; ownerUid?: string };
+type Request = ZimmedarRequest & { locality?: string; ownerUid?: string; mosqueId?: string | null };
 
 export function ZimmedarsSection({ state, setState, notify, audit, call }: SectionProps) {
   const [selected, setSelected] = useState<Request | null>(null);
@@ -15,21 +15,32 @@ export function ZimmedarsSection({ state, setState, notify, audit, call }: Secti
   const [filter, setFilter] = useState("all");
   const requests = state.requests.filter((request) => filter === "all" || request.status === filter);
   async function decide(request: Request, decision: "approved" | "rejected" | "evidence-requested") {
-    const result = await call("reviewZimmedar", { requestId: request.id, decision, reason });
-    const serverMosqueId = result && typeof result === "object" && "mosqueId" in result && typeof result.mosqueId === "string" ? result.mosqueId : null;
-    setState((current) => ({
-      ...current,
-      requests: current.requests.map((item) => item.id === request.id ? { ...item, status: decision } : item),
-      mosques: decision === "approved" ? [{ id: serverMosqueId ?? `mcm-mbd-${request.id.replace(/[^a-z0-9]/gi, "").slice(-8).toLowerCase()}`, name: request.mosqueName, address: request.mosqueAddress, locality: request.locality ?? "Moradabad", city: "Moradabad", state: "Uttar Pradesh", phone: request.mosqueOfficialPhone, verified: true, active: true, zimmedarId: request.ownerUid, updatedAt: new Date().toISOString() }, ...current.mosques] : current.mosques,
-    }));
-    audit(`zimmedar.${decision}`, "zimmedar_request", request.id, { status: request.status }, { status: decision, reason: reason || undefined });
-    notify(`Request ${decision.replace("-", " ")} in the current session.`);
-    setSelected(null); setReason("");
+    try {
+      const result = await call("reviewZimmedar", { requestId: request.id, decision, reason });
+      if (!result) throw new Error("Administrator actions are unavailable.");
+      const serverMosqueId = typeof result === "object" && "mosqueId" in result && typeof result.mosqueId === "string" ? result.mosqueId : null;
+      setState((current) => ({
+        ...current,
+        requests: current.requests.map((item) => item.id === request.id ? { ...item, status: decision, mosqueId: serverMosqueId ?? item.mosqueId } : item),
+        mosques: decision === "approved" && serverMosqueId ? [{ id: serverMosqueId, name: request.mosqueName, address: request.mosqueAddress, locality: request.locality ?? "Moradabad", city: "Moradabad", state: "Uttar Pradesh", phone: request.mosqueOfficialPhone, verified: true, active: true, zimmedarId: request.ownerUid, updatedAt: new Date().toISOString() }, ...current.mosques] : current.mosques,
+      }));
+      audit(`zimmedar.${decision}`, "zimmedar_request", request.id, { status: request.status }, { status: decision, reason: reason || undefined });
+      notify(`Request ${decision.replace("-", " ")} saved and verified by the server.`);
+      setSelected(null); setReason("");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The review could not be completed.");
+    }
   }
-  function setStatus(request: Request, status: "suspended" | "revoked") {
+  async function setStatus(request: Request, status: "suspended" | "revoked") {
     if (!confirm(`${status === "suspended" ? "Suspend" : "Revoke"} ${request.fullName}’s access?`)) return;
-    setState((current) => ({ ...current, requests: current.requests.map((item) => item.id === request.id ? { ...item, status } : item) }));
-    audit(`zimmedar.${status}`, "zimmedar_request", request.id); notify(`${request.fullName} marked ${status} in the current session.`);
+    try {
+      const result = await call("setZimmedarAccountStatus", { uid: request.ownerUid ?? request.id, status });
+      if (!result) throw new Error("Administrator actions are unavailable.");
+      setState((current) => ({ ...current, requests: current.requests.map((item) => item.id === request.id ? { ...item, status } : item) }));
+      audit(`zimmedar.${status}`, "zimmedar_request", request.id); notify(`${request.fullName} marked ${status} and the server session access was updated.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The account status could not be changed.");
+    }
   }
   return <><PageTitle eyebrow="Critical security module" title="Zimmedar verification" description="Email/Google verifies account identity only. Independently contact the mosque committee and confirm the applicant’s authority before approval." />
     <div className="mb-5 flex flex-wrap gap-2">{["all", "pending", "evidence-requested", "approved", "rejected", "suspended", "revoked"].map((item) => <button key={item} onClick={() => setFilter(item)} className={cn("rounded-full border px-4 py-2 text-[10px] font-bold capitalize", filter === item ? "border-emerald-950 bg-emerald-950 text-white" : "bg-white/60 text-slate-500 dark:bg-white/5")}>{item.replace("-", " ")} {item === "pending" && `(${state.requests.filter((r) => r.status === "pending").length})`}</button>)}</div>

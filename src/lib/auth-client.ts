@@ -82,9 +82,14 @@ export function authErrorMessage(cause: unknown, fallback = "Authentication fail
     "auth/account-exists-with-different-credential": "This email already uses a different sign-in method. Sign in with email and password.",
     "auth/operation-not-allowed": "This sign-in provider is not enabled in Firebase Authentication.",
     "auth/unauthorized-domain": "This website domain is not authorised in Firebase Authentication.",
+    "permission-denied": "Firestore permission denied. Deploy the project Firestore rules, then try again.",
+    "unauthenticated": "Your sign-in session has expired. Sign in again.",
+    "unavailable": "Firestore is temporarily unavailable. Check your connection and try again.",
+    "already-exists": "A verification request already exists for this account.",
   };
   if (messages[code]) return messages[code];
-  // Unknown provider errors can contain implementation details. Keep the UI
-  // safe and actionable instead of reflecting raw SDK messages to users.
+  // Application errors created by our own validated flows are safe to show.
+  // Unknown provider errors stay hidden because they may contain internals.
+  if (!code && cause instanceof Error && cause.message.trim()) return cause.message;
   return fallback;
 }

@@ -89,6 +89,24 @@ export default function SuperAdminDashboard() {
     setState((current) => ({ ...current, audit: [{ id: crypto.randomUUID(), actorId: "super-admin", action, targetType, targetId, oldValues, newValues, createdAt: new Date().toISOString() }, ...current.audit] }));
   }
   async function call(name: string, payload: Record<string, unknown>) {
+    // Core Zimmedar administration runs through verified Next.js server
+    // routes so approval does not depend on Cloud Functions billing/deployment.
+    const action = name === "reviewZimmedar"
+      ? { action: "review", ...payload }
+      : name === "setZimmedarAccountStatus"
+        ? { action: "setStatus", ...payload }
+        : null;
+    if (action) {
+      const response = await fetch("/api/admin/zimmedar-actions", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(action),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "The administrator action failed.");
+      return result;
+    }
     if (!functions) return false;
     const callable = httpsCallable(functions, name);
     const result = await callable(payload);
