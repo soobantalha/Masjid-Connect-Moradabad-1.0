@@ -73,6 +73,18 @@ export const announcementSchema = z.object({
   expiresAt: z.string().optional(),
 }).passthrough();
 
+export const visitorProfileSchema = z.object({
+  id: z.string().trim().regex(/^[a-zA-Z0-9-]{12,80}$/),
+  name: z.string().trim().min(2).max(80),
+  preferredMosqueId: z.string().trim().min(3).max(128).optional(),
+  locale: z.enum(["en", "hi", "ur"]).default("en"),
+  consentToSheets: z.literal(true),
+}).strict();
+
+export const visitorProfileDeleteSchema = z.object({
+  id: z.string().trim().regex(/^[a-zA-Z0-9-]{12,80}$/),
+}).strict();
+
 export const idTokenSchema = z.string().min(20).max(16_384);
 export const sessionRequestSchema = z.object({ idToken: idTokenSchema }).strict();
 
@@ -101,6 +113,11 @@ export const zimmedarAdminActionSchema = z.discriminatedUnion("action", [
   }).strict(),
 ]);
 
+const optionalRegistrationText = (max: number) => z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().trim().max(max).optional(),
+);
+
 export const zimmedarRegistrationSchema = z.object({
   idToken: idTokenSchema,
   fullName: z.string().trim().min(3).max(120),
@@ -108,7 +125,10 @@ export const zimmedarRegistrationSchema = z.object({
   mosqueName: z.string().trim().min(3).max(180),
   mosqueAddress: z.string().trim().min(10).max(500),
   locality: z.string().trim().min(2).max(160),
-  position: z.string().trim().min(2).max(120),
+  applicantRole: z.string().trim().min(2).max(80),
+  position: z.string().trim().max(120).optional().default(""),
+  imamName: optionalRegistrationText(120),
+  mutawalliName: optionalRegistrationText(120),
   officialPhone: z.string().trim().max(30).optional().default(""),
 }).strict();
 
@@ -138,7 +158,7 @@ const optionalText = (max: number) => z.preprocess(
   z.string().trim().max(max).nullable().optional(),
 );
 
-/** Fields an approved Zimmedar may edit on their own assigned mosque. */
+/** Fields an approved Mosque Manager may edit on their own assigned mosque. */
 export const zimmedarMosqueUpdateSchema = z.object({
   name: z.string().trim().min(3).max(180).optional(),
   address: z.string().trim().min(8).max(500).optional(),

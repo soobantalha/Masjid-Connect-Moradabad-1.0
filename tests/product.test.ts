@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateMoradabadPrayers, formatCountdown, getNextPrayer } from "@/lib/prayer";
+import { calculateMoradabadPrayers, formatCountdown, getNextPrayer, getNextPrayerForMode } from "@/lib/prayer";
 import { mapsUrl } from "@/lib/data";
 import type { DailyPrayers } from "@/lib/types";
 
@@ -27,6 +27,29 @@ describe("Moradabad prayer engine", () => {
     const next = getNextPrayer(schedule, new Date("2026-12-09T05:45:00+05:30"));
     expect(next.name).toBe("fajr");
     expect(next.isJamaat).toBe(true);
+  });
+
+  it("can focus on the next Azaan or next published Jamaat", () => {
+    const from = new Date("2026-12-09T12:30:00+05:30");
+    const azaan = getNextPrayerForMode(schedule, from, "azaan");
+    const jamaat = getNextPrayerForMode(schedule, from, "jamaat");
+    expect(azaan).toMatchObject({ name: "asr", isJamaat: false });
+    expect(jamaat).toMatchObject({ name: "dhuhr", isJamaat: true });
+  });
+
+  it("rolls a focused countdown to tomorrow and handles no Jamaat", () => {
+    const late = new Date("2026-12-09T23:30:00+05:30");
+    const noJamaat: DailyPrayers = {
+      fajr: { azaan: "05:30" },
+      sunrise: { azaan: "06:55" },
+      dhuhr: { azaan: "12:10" },
+      asr: { azaan: "15:40" },
+      maghrib: { azaan: "17:20" },
+      isha: { azaan: "18:50" },
+    };
+    expect(getNextPrayerForMode(schedule, late, "azaan")).toMatchObject({ name: "fajr", isJamaat: false });
+    expect(getNextPrayerForMode(schedule, late, "jamaat")).toMatchObject({ name: "fajr", isJamaat: true });
+    expect(getNextPrayerForMode(noJamaat, late, "jamaat")).toBeNull();
   });
 
   it("formats countdown values safely", () => {

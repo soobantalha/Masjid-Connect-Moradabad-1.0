@@ -14,6 +14,26 @@ A Vercel tracing failure for `.next/server/app/admin/(dashboard)/page_client-ref
 
 External integrations are not operational until the owner configures and deploys them. Live provider, Firestore deployment, Functions, Sheets and Vercel tests remain credential-dependent. Authentication/Firestore can use Spark, but Cloud Functions cannot be newly deployed on Spark; the no-billing constraint therefore blocks live callable approval/status/scheduled/Sheets Functions until a Spark-compatible server backend is implemented or the owner approves a plan change.
 
+## Premium expansion — landing, explorer, local-first profiles and professional Sheets (2026-12-10)
+
+### Implemented in source
+
+- **Separate public experiences:** `/` is the marketing/landing page, `/home` is the daily prayer companion, `/explore` is the search/map explorer, and `/mosques` remains the focused directory. Navigation, footer, sitemap, mobile dock and landing CTAs connect them.
+- **Apple-like interaction layer:** glass/depth styling, restrained motion, page transitions, a Command/Ctrl+K search palette with live verified-mosque results, a mobile app-style dock, accessible keyboard/focus states, reduced-motion support, clickable mosque cards, and visible share/copy feedback.
+- **English manager terminology:** browser routes are now `/manager/login`, `/manager/register` and `/manager/dashboard`; browser API calls use `/api/manager/*` and `/api/admin/manager-actions`. Old `/zimmedar/*` URLs redirect at runtime (`permanent: false`, HTTP 307) and old API paths remain available through rewrites. Internal role/claim/database IDs stay unchanged for backwards compatibility. No user-facing “Zimmedar” label remains.
+- **Submitter identity and delegation:** registration requires the submitter’s mosque relationship and stores verified email, Auth provider, owner UID and optional Imam/Mutawalli names. Admin review surfaces show submitter identity, role, account ID and reviewer attribution. Delegated verifiers with `verify_mosques` can load and decide requests; server permission checks and audit logs enforce access.
+- **Local-first visitor profiles:** `src/lib/visitor-profile.ts` centralises browser storage and explicit sync. Saving always writes locally first, browsing never requires a profile, and no background profile upload occurs. Settings shows local/sync state, supports retry, removes the server copy when reporting is turned off, and separates local clearing from server deletion.
+- **Separate private visitor user sheet:** set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` (or the alias `GOOGLE_SHEETS_USERS_SPREADSHEET_ID`) to a dedicated workbook. It receives the `Private Visitor Profiles` worksheet and its own dashboard. Without it, the existing master workbook uses the separate `Private Visitor Profiles` worksheet. Both workbooks require Editor sharing for the service-account email.
+- **Professional Sheets output:** readable worksheet/tab names, human-readable headers, frozen formatted header rows, filters, widths, clear link styling, service notes in the dashboard, live Firestore metrics, internal worksheet navigation and external workbook links. Mosque, manager, verification and visitor rows include safe clickable public-profile, map and email actions. Formula injection from stored text remains escaped; only generated hyperlink cells become formulas.
+
+### Validation in this revision
+
+- `npm test`: **86/86 passed** across 19 test files.
+- `npx tsc --noEmit`: **passed**.
+- `npm run build`: **passed** with `/explore`, `/manager/*`, all existing APIs and the new search/mobile UI.
+- Local production smoke checks: `/`, `/home`, `/explore`, `/mosques`, `/settings`, `/manager/login`, `/manager/register` returned 200; `/zimmedar/login` returned 307 to `/manager/login`; `/api/manager/session` and legacy `/api/zimmedar/session` both returned 200.
+- Live Google Sheets writing, workbook sharing, authenticated admin/manager workflows and production deployment remain **credential-dependent and not yet verified**.
+
 ## Screenshot diagnosis — Google Sheets (2026-12-10)
 
 The supplied screenshot shows two independent configuration problems:
@@ -160,3 +180,15 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 5. Verify Super Admin global event, mosque, settings, ad-settings and notification actions; confirm notification delivery is reported only when FCM accepts it.
 6. Run Google Sheets synchronization and confirm real tabs/rows and per-sheet statuses. If it reports an error, follow the displayed service-account sharing/API/destination instructions rather than treating it as success.
 7. Re-test registration → evidence/reply → manual approval → sign-out/in → prayer-time publication. The prayer-time route was already observed with a real published schedule on 2026-12-10; re-check after deployment.
+
+## Premium expansion deployment checklist
+
+Use **`/home/user/masjid-connect-premium-expansion.zip`** (690 KB) for this revision. It contains the complete source tree, tests and configuration, excluding `node_modules`, `.next`, `functions/lib`, `.git`, logs and local secret environment files.
+
+1. Deploy the complete latest source (not an older partial repair archive). Run `npm ci`, `npm test`, `npx tsc --noEmit` and `npm run build` before committing.
+2. Confirm `/explore`, `/manager/login`, `/manager/register` and `/manager/dashboard` on the deployment. Confirm `/zimmedar/login` redirects to `/manager/login`, and `/api/manager/session` responds on the new English path.
+3. Share the operational workbook with `firebase-adminsdk-fbsvc@namaz-timing-mbd.iam.gserviceaccount.com` as **Editor**. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` to the workbook ID or full Sheets URL. Retry **Synchronize now** and inspect any per-dataset error rather than assuming success.
+4. For a physically separate private visitor user sheet, create a second workbook, share it with the same service account as **Editor**, set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` (or `GOOGLE_SHEETS_USERS_SPREADSHEET_ID`) and redeploy. Leave it unset to use the separate visitor worksheet in the master workbook.
+5. Add a delegated verifier under **Team & access**, sign in at `/admin/login` with that verified email, and test loading, evidence requests, notes and approval in **Manager verification**. Confirm the reviewer name appears on the request and audit record.
+6. Register a test manager at `/manager/register`, leaving Imam and Mutawalli blank, and verify the application still submits with clear “Not provided” fields.
+7. Save a visitor profile with private reporting off and verify no server call occurs. Then opt in, verify the local copy persists if the network fails, retry from Settings, and test removal of the optional server copy.

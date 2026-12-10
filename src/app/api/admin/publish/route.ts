@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+import type { z } from "zod";
 import { FieldValue } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
-import { AccessError, requireSuperAdminAccess } from "@/lib/privileged-auth";
+import { AccessError, requireAdminAccess } from "@/lib/privileged-auth";
+import { canAdmin, type AdminPermission } from "@/lib/admin-permissions";
 import { isTrustedMutation, jsonResponse, readJsonBody, serverErrorMessage } from "@/lib/http";
 import { dateKeyInMoradabad } from "@/lib/prayer";
 import { adminPublishActionSchema } from "@/lib/schemas";
@@ -12,10 +14,26 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Db = FirebaseFirestore.Firestore;
+type AdminActionName = z.infer<typeof adminPublishActionSchema>["action"];
+
+function permissionForAction(action: AdminActionName): AdminPermission {
+  if (action === "saveMosque" || action === "deleteMosque") return "manage_mosques";
+  if (action === "adminCorrectPrayerTimes" || action === "restorePrayerTimes") return "manage_prayers";
+  if (action === "updateAdminSettings" || action === "updateAdSettings") return "manage_settings";
+  if (action === "sendAdminNotification") return "manage_notifications";
+  return "manage_content";
+}
+
+interface AuditActor {
+  uid: string;
+  email?: string;
+  displayName?: string;
+  role?: string;
+}
 
 async function audit(
   db: Db,
-  actorId: string,
+  actor: AuditActor,
   action: string,
   targetType: string,
   targetId: string,
@@ -23,7 +41,10 @@ async function audit(
   newValues?: unknown,
 ) {
   await db.collection("audit_logs").add({
-    actorId,
+    actorId: actor.uid,
+    actorEmail: actor.email ?? null,
+    actorName: actor.displayName ?? null,
+    actorRole: actor.role ?? null,
     action,
     targetType,
     targetId,
@@ -35,11 +56,12 @@ async function audit(
 
 async function savePrayerSchedule(
   db: Db,
-  actorId: string,
+  actor: AuditActor,
   mosqueId: string,
   timings: Record<string, unknown>,
   action: string,
 ) {
+  const actorId = actor.uid;
   const mosqueRef = db.collection("mosques").doc(mosqueId);
   const mosque = await mosqueRef.get();
   if (!mosque.exists) throw new AccessError("Mosque not found.", 404);
@@ -54,7 +76,9 @@ async function savePrayerSchedule(
       timings,
       source: "mosque-verified",
       updatedBy: actorId,
-      updatedByType: "super-admin",
+      updatedByEmail: actor.email ?? null,
+      updatedByName: actor.displayName ?? null,
+      updatedByType: "admin",
       updatedAt: FieldValue.serverTimestamp(),
       createdAt: schedule.exists ? schedule.data()?.createdAt ?? FieldValue.serverTimestamp() : FieldValue.serverTimestamp(),
     }, { merge: true });
@@ -64,7 +88,9 @@ async function savePrayerSchedule(
       oldValues,
       newValues: timings,
       updatedBy: actorId,
-      actorType: "super-admin",
+      updatedByEmail: actor.email ?? null,
+      updatedByName: actor.displayName ?? null,
+      actorType: "admin",
       status: "published",
       createdAt: FieldValue.serverTimestamp(),
     });
@@ -80,7 +106,7 @@ async function savePrayerSchedule(
       createdAt: FieldValue.serverTimestamp(),
     });
   });
-  await audit(db, actorId, action, "mosque", mosqueId, oldValues ? { timings: oldValues } : undefined, { date, timings });
+  await audit(db, actor, action, "mosque", mosqueId, oldValues ? { timings: oldValues } : undefined, { date, timings });
   refreshPublicPages(["/", "/mosques", `/mosques/${mosqueId}`]);
   return { mosqueId, date, timings };
 }
@@ -90,10 +116,15 @@ export async function POST(request: Request) {
     return jsonResponse({ error: "Cross-origin admin actions are not allowed." }, { status: 403 });
   }
   try {
-    const { uid, db } = await requireSuperAdminAccess();
+    const actor = await requireAdminAccess();
+    const { uid, db } = actor;
     const body = await readJsonBody(request, adminPublishActionSchema, 65_536);
     if (!body.success) return body.response;
     const action = body.data;
+    const permission = permissionForAction(action.action);
+    if (!canAdmin(actor.permissions, permission, actor.isSuperAdmin)) {
+      throw new AccessError("Your admin role does not include permission for this action.", 403);
+    }
 
     if (action.action === "saveMosque") {
       const input = action.mosque;
@@ -127,7 +158,7 @@ export async function POST(request: Request) {
         zimmedarId: existing.exists ? existing.data()?.zimmedarId ?? null : null,
         createdAt: existing.exists ? existing.data()?.createdAt ?? FieldValue.serverTimestamp() : FieldValue.serverTimestamp(),
       }, { merge: true });
-      await audit(db, uid, existing.exists ? "mosque.updated" : "mosque.created", "mosque", input.id, existing.data(), input);
+      await audit(db, actor, existing.exists ? "mosque.updated" : "mosque.created", "mosque", input.id, existing.data(), input);
       const saved = await ref.get();
       refreshPublicPages(["/", "/mosques", `/mosques/${input.id}`]);
       return jsonResponse({ success: true, mosque: serializeRecord({ id: input.id, ...saved.data() }) });
@@ -138,10 +169,10 @@ export async function POST(request: Request) {
       const snap = await ref.get();
       if (!snap.exists) throw new AccessError("Mosque not found.", 404);
       if (typeof snap.data()?.zimmedarId === "string") {
-        throw new AccessError("This mosque has an assigned Zimmedar. Transfer or revoke that account before deletion.", 409);
+        throw new AccessError("This mosque has an assigned Mosque Manager. Transfer or revoke that account before deletion.", 409);
       }
       await ref.delete();
-      await audit(db, uid, "mosque.deleted", "mosque", action.mosqueId, snap.data());
+      await audit(db, actor, "mosque.deleted", "mosque", action.mosqueId, snap.data());
       refreshPublicPages(["/", "/mosques", `/mosques/${action.mosqueId}`]);
       return jsonResponse({ success: true, mosqueId: action.mosqueId });
     }
@@ -156,7 +187,7 @@ export async function POST(request: Request) {
         moderatedAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
-      await audit(db, uid, `mosque_event.${action.status}`, "mosque_event", action.eventId, { status: snap.data()?.status }, { status: action.status });
+      await audit(db, actor, `mosque_event.${action.status}`, "mosque_event", action.eventId, { status: snap.data()?.status }, { status: action.status });
       refreshPublicPages(["/", "/events", `/mosques/${snap.data()?.mosqueId ?? ""}`]);
       return jsonResponse({ success: true, eventId: action.eventId, status: action.status });
     }
@@ -166,7 +197,7 @@ export async function POST(request: Request) {
       const snap = await ref.get();
       if (!snap.exists) throw new AccessError("Mosque event not found.", 404);
       await ref.delete();
-      await audit(db, uid, "mosque_event.deleted", "mosque_event", action.eventId, snap.data());
+      await audit(db, actor, "mosque_event.deleted", "mosque_event", action.eventId, snap.data());
       refreshPublicPages(["/", "/events", `/mosques/${snap.data()?.mosqueId ?? ""}`]);
       return jsonResponse({ success: true, eventId: action.eventId });
     }
@@ -191,7 +222,7 @@ export async function POST(request: Request) {
         updatedAt: FieldValue.serverTimestamp(),
       };
       await ref.set(event, { merge: true });
-      await audit(db, uid, existing.exists ? "global_event.updated" : "global_event.created", "global_event", eventId, existing.data(), event);
+      await audit(db, actor, existing.exists ? "global_event.updated" : "global_event.created", "global_event", eventId, existing.data(), event);
       refreshPublicPages(["/", "/events"]);
       return jsonResponse({ success: true, event: { ...event, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } });
     }
@@ -201,7 +232,7 @@ export async function POST(request: Request) {
       const snap = await ref.get();
       if (!snap.exists) throw new AccessError("Global event not found.", 404);
       await ref.delete();
-      await audit(db, uid, "global_event.deleted", "global_event", action.eventId, snap.data());
+      await audit(db, actor, "global_event.deleted", "global_event", action.eventId, snap.data());
       refreshPublicPages(["/", "/events"]);
       return jsonResponse({ success: true, eventId: action.eventId });
     }
@@ -246,7 +277,7 @@ export async function POST(request: Request) {
       await ref.set(values, { merge: true });
       await audit(
         db,
-        uid,
+        actor,
         existing.exists ? "announcement.updated" : "announcement.created",
         "announcement",
         announcementId,
@@ -277,7 +308,7 @@ export async function POST(request: Request) {
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: uid,
       }, { merge: true });
-      await audit(db, uid, `announcement.${action.status}`, "announcement", action.announcementId, { status: data.status }, { status: action.status });
+      await audit(db, actor, `announcement.${action.status}`, "announcement", action.announcementId, { status: data.status }, { status: action.status });
       refreshPublicPages(["/", "/events", ...(typeof data.mosqueId === "string" ? [`/mosques/${data.mosqueId}`] : [])]);
       return jsonResponse({ success: true, id: action.announcementId, status: action.status });
     }
@@ -288,13 +319,13 @@ export async function POST(request: Request) {
       if (!snap.exists) throw new AccessError("Announcement not found.", 404);
       const data = snap.data() ?? {};
       await ref.delete();
-      await audit(db, uid, "announcement.deleted", "announcement", action.announcementId, data);
+      await audit(db, actor, "announcement.deleted", "announcement", action.announcementId, data);
       refreshPublicPages(["/", "/events", ...(typeof data.mosqueId === "string" ? [`/mosques/${data.mosqueId}`] : [])]);
       return jsonResponse({ success: true, announcementId: action.announcementId });
     }
 
     if (action.action === "adminCorrectPrayerTimes") {
-      const result = await savePrayerSchedule(db, uid, action.mosqueId, action.timings, "prayer_times.admin_corrected");
+      const result = await savePrayerSchedule(db, actor, action.mosqueId, action.timings, "prayer_times.admin_corrected");
       return jsonResponse({ success: true, ...result });
     }
 
@@ -305,7 +336,7 @@ export async function POST(request: Request) {
         .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
       const previous = sorted[1]?.oldValues?.timings ?? sorted[0]?.oldValues?.timings;
       if (!previous) throw new AccessError("No previous timing snapshot is available.", 409);
-      const result = await savePrayerSchedule(db, uid, action.mosqueId, previous, "prayer_times.restored");
+      const result = await savePrayerSchedule(db, actor, action.mosqueId, previous, "prayer_times.restored");
       return jsonResponse({ success: true, ...result });
     }
 
@@ -317,7 +348,7 @@ export async function POST(request: Request) {
         updatedAt: FieldValue.serverTimestamp(),
         updatedBy: uid,
       }, { merge: true });
-      await audit(db, uid, "admin_settings.updated", "admin_settings", "global", old.data(), action.settings);
+      await audit(db, actor, "admin_settings.updated", "admin_settings", "global", old.data(), action.settings);
       return jsonResponse({ success: true });
     }
 
@@ -334,7 +365,7 @@ export async function POST(request: Request) {
       }, { merge: true });
       batch.set(db.collection("admin_settings").doc("ads"), settings, { merge: true });
       await batch.commit();
-      await audit(db, uid, "advertisement_settings.updated", "admin_settings", "ads", undefined, settings);
+      await audit(db, actor, "advertisement_settings.updated", "admin_settings", "ads", undefined, settings);
       refreshPublicPages(["/", "/mosques", "/events"]);
       return jsonResponse({ success: true });
     }
@@ -371,7 +402,7 @@ export async function POST(request: Request) {
           webpush: { fcmOptions: { link: url } },
         });
         await logRef.set({ status: "accepted", messageId, acceptedAt: FieldValue.serverTimestamp() }, { merge: true });
-        await audit(db, uid, "notification.sent", "notification", logRef.id, undefined, { title: action.title, audience: action.audience, targetId, messageId });
+        await audit(db, actor, "notification.sent", "notification", logRef.id, undefined, { title: action.title, audience: action.audience, targetId, messageId });
         return jsonResponse({ success: true, notificationId: logRef.id, messageId, status: "accepted" });
       } catch (error) {
         const message = error instanceof Error ? error.message : "FCM delivery failed.";

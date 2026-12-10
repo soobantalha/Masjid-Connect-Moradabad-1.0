@@ -26,6 +26,7 @@ export interface Mosque {
   active: boolean;
   zimmedarId?: string;
   updatedAt?: string;
+  lastPrayerUpdateAt?: string;
   facilities?: string[];
 }
 
@@ -73,6 +74,18 @@ export interface Announcement {
   expiresAt?: string;
 }
 
+export interface VisitorProfile {
+  id: string;
+  name: string;
+  preferredMosqueId?: string;
+  preferredMosqueName?: string;
+  locale?: "en" | "hi" | "ur";
+  consentToSheets?: boolean;
+  source?: string;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface ZimmedarRequest {
   id: string;
   fullName: string;
@@ -83,6 +96,9 @@ export interface ZimmedarRequest {
   mosqueName: string;
   mosqueAddress: string;
   position: string;
+  applicantRole?: string;
+  imamName?: string;
+  mutawalliName?: string;
   mosqueOfficialPhone?: string;
   locality?: string;
   ownerUid?: string;
@@ -94,6 +110,9 @@ export interface ZimmedarRequest {
 export interface AuditEntry {
   id: string;
   actorId: string;
+  actorEmail?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
   action: string;
   targetType: string;
   targetId: string;

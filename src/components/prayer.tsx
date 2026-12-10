@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Bell, Clock3, MapPin, Navigation, Settings } from "lucide-react";
-import { displayClock, formatCountdown, getNextPrayer, PRAYER_ORDER } from "@/lib/prayer";
+import { displayClock, formatCountdown, getNextPrayerForMode, PRAYER_ORDER, type PrayerFocus } from "@/lib/prayer";
 import { PRAYER_LABELS, type DailyPrayers, type PrayerName } from "@/lib/types";
 import { usePreferences } from "@/lib/preferences";
 import { t } from "@/lib/i18n";
@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 
 export function NextPrayerCard({ timings, compact = false }: { timings: DailyPrayers; compact?: boolean }) {
   const [now, setNow] = useState<Date | null>(null);
+  const [focus, setFocus] = useState<PrayerFocus>("next");
   const { preferences } = usePreferences();
   useEffect(() => {
     setNow(new Date());
@@ -17,24 +18,36 @@ export function NextPrayerCard({ timings, compact = false }: { timings: DailyPra
     return () => clearInterval(timer);
   }, []);
 
-  if (!now) return <div className={cn("glass-card animate-pulse rounded-3xl", compact ? "h-28" : "h-52")} />;
-  const next = getNextPrayer(timings, now);
-  const label = PRAYER_LABELS[next.name][preferences.locale];
+  if (!now) return <div className={cn("glass-card animate-pulse rounded-3xl", compact ? "h-36" : "h-64")} />;
+  const next = getNextPrayerForMode(timings, now, focus);
+  const focusOptions: { id: PrayerFocus; label: string }[] = [
+    { id: "next", label: "Next event" },
+    { id: "azaan", label: t(preferences.locale, "azaan") },
+    { id: "jamaat", label: t(preferences.locale, "jamaat") },
+  ];
+
   return (
     <div className={cn("relative overflow-hidden rounded-[28px] bg-emerald-950 text-white shadow-soft", compact ? "p-5" : "p-6 sm:p-8")}>
       <div className="geo-pattern absolute inset-0 opacity-60" />
       <div className="absolute -right-16 -top-20 h-52 w-52 rounded-full border border-champagne/20" />
       <div className="absolute -right-8 -top-12 h-32 w-32 rounded-full bg-champagne/10 blur-2xl" />
-      <div className="relative flex items-center justify-between gap-5">
-        <div>
-          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-champagne"><span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-champagne" />{t(preferences.locale, "nextPrayer")}</div>
-          <h2 className={cn("mt-3 font-display font-bold tracking-[-.04em]", compact ? "text-3xl" : "text-4xl sm:text-5xl")}>{label}</h2>
-          <p className="mt-1.5 text-xs text-white/60">{next.isJamaat ? t(preferences.locale, "jamaat") : t(preferences.locale, "azaan")} · {displayClock(next.isJamaat ? timings[next.name].jamaat : timings[next.name].azaan)}</p>
+      <div className="relative">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.2em] text-champagne"><span className="h-1.5 w-1.5 animate-pulse-soft rounded-full bg-champagne" />{focus === "next" ? t(preferences.locale, "nextPrayer") : focus === "azaan" ? "Next Azaan" : "Next Jamaat"}</div>
+          <div className="flex rounded-full border border-white/10 bg-white/[.06] p-1" role="group" aria-label="Prayer countdown focus">
+            {focusOptions.map((option) => <button key={option.id} type="button" aria-pressed={focus === option.id} onClick={() => setFocus(option.id)} className={cn("rounded-full px-2.5 py-1 text-[9px] font-bold transition", focus === option.id ? "bg-champagne text-emerald-950 shadow-sm" : "text-white/55 hover:text-white")}>{option.label}</button>)}
+          </div>
         </div>
-        <div className="text-right">
-          <div className={cn("font-display font-semibold tabular-nums tracking-[-.04em]", compact ? "text-xl" : "text-2xl sm:text-4xl")}>{formatCountdown(next.at.getTime() - now.getTime())}</div>
-          <div className="mt-2 text-[10px] uppercase tracking-widest text-white/45">remaining</div>
-        </div>
+        {next ? <div className="mt-4 flex items-center justify-between gap-5">
+          <div>
+            <h2 className={cn("font-display font-bold tracking-[-.04em]", compact ? "text-3xl" : "text-4xl sm:text-5xl")}>{PRAYER_LABELS[next.name][preferences.locale]}</h2>
+            <p className="mt-1.5 text-xs text-white/60">{next.isJamaat ? t(preferences.locale, "jamaat") : t(preferences.locale, "azaan")} · {displayClock(next.isJamaat ? timings[next.name].jamaat : timings[next.name].azaan)}</p>
+          </div>
+          <div className="text-right">
+            <div className={cn("font-display font-semibold tabular-nums tracking-[-.04em]", compact ? "text-xl" : "text-2xl sm:text-4xl")}>{formatCountdown(next.at.getTime() - now.getTime())}</div>
+            <div className="mt-2 text-[10px] uppercase tracking-widest text-white/45">remaining</div>
+          </div>
+        </div> : <div className="mt-7"><h2 className="font-display text-2xl font-bold">No Jamaat published</h2><p className="mt-2 max-w-sm text-xs leading-5 text-white/55">This mosque has not published congregation times yet. Switch to Next event or Azaan for its available schedule.</p></div>}
       </div>
     </div>
   );
@@ -44,11 +57,11 @@ export function PrayerTimesPanel({ timings, source, mosqueName }: { timings: Dai
   const { preferences } = usePreferences();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => { setNow(new Date()); const timer = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(timer); }, []);
-  const next = now ? getNextPrayer(timings, now).name : null;
+  const next = now ? getNextPrayerForMode(timings, now)?.name ?? null : null;
   return (
     <section className="solid-card overflow-hidden rounded-[28px]" aria-labelledby="today-prayers">
       <div className="flex flex-col gap-3 border-b bg-white/50 p-5 dark:bg-white/[.02] sm:flex-row sm:items-center sm:justify-between sm:px-7 sm:py-6">
-        <div><p className="eyebrow">Daily schedule</p><h2 id="today-prayers" className="mt-1 font-display text-xl font-bold tracking-tight">{t(preferences.locale, "today")}</h2>{mosqueName && <p className="mt-1 text-xs text-slate-500">{mosqueName}</p>}</div>
+        <div><p className="eyebrow">Daily schedule</p><h2 id="today-prayers" className="mt-1 font-display text-xl font-bold tracking-tight">{t(preferences.locale, "today")}</h2><p className="mt-1 text-xs text-slate-500">{mosqueName ? `${mosqueName} · ` : ""}{now ? new Intl.DateTimeFormat(preferences.locale === "ur" ? "ur-PK" : preferences.locale === "hi" ? "hi-IN" : "en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(now) : ""}</p></div>
         <span className={cn("pill w-fit", source === "mosque-verified" ? "border-emerald-700/15 text-emerald-800 dark:text-emerald-200" : "border-amber-600/20 text-amber-800 dark:text-amber-200")}><span className={cn("h-1.5 w-1.5 rounded-full", source === "mosque-verified" ? "bg-emerald-600" : "bg-amber-500")} />{source === "mosque-verified" ? "Mosque published" : "Calculated estimate"}</span>
       </div>
       <div className="hidden grid-cols-[1.4fr_1fr_1fr] px-7 py-3 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400 sm:grid"><span>Prayer</span><span>{t(preferences.locale, "azaan")}</span><span>{t(preferences.locale, "jamaat")}</span></div>

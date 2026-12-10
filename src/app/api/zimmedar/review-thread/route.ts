@@ -49,7 +49,7 @@ export async function POST(request: Request) {
     const user = await requireApplicant(body.data.idToken);
     const requestRef = db.collection("zimmedar_requests").doc(user.uid);
     const requestSnap = await requestRef.get();
-    if (!requestSnap.exists) throw new ThreadError("No Zimmedar verification request was found for this account.", 404);
+    if (!requestSnap.exists) throw new ThreadError("No Mosque Manager verification request was found for this account.", 404);
     const requestData = requestSnap.data()!;
     if (requestData.ownerUid && requestData.ownerUid !== user.uid) {
       throw new ThreadError("This verification request belongs to a different account.", 403);
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
     if (!profileSnap.exists) {
       const approved = requestData.status === "approved" && typeof requestData.mosqueId === "string";
       await profileRef.set({
-        displayName: typeof requestData.fullName === "string" ? requestData.fullName : "Zimmedar applicant",
+        displayName: typeof requestData.fullName === "string" ? requestData.fullName : "Mosque Manager applicant",
         email: user.email ?? (typeof requestData.email === "string" ? requestData.email : null),
         emailVerified: true,
         authProvider: requestData.authProvider === "google.com" ? "google.com" : "password",
@@ -117,7 +117,7 @@ export async function POST(request: Request) {
     return jsonResponse({ success: true, status: "pending" });
   } catch (error) {
     if (error instanceof ThreadError) return jsonResponse({ error: error.message }, { status: error.status });
-    console.error("Zimmedar review thread failed", error instanceof Error ? error.message : "unknown error");
+    console.error("Mosque Manager review thread failed", error instanceof Error ? error.message : "unknown error");
     return jsonResponse({ error: "The review conversation could not be loaded." }, { status: 500 });
   }
 }

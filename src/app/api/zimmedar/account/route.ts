@@ -56,7 +56,7 @@ export async function POST(request: Request) {
       const data = requestData!;
       const approved = data.status === "approved" && typeof data.mosqueId === "string";
       await profileRef.set({
-        displayName: typeof data.fullName === "string" ? data.fullName : user.displayName ?? "Zimmedar applicant",
+        displayName: typeof data.fullName === "string" ? data.fullName : user.displayName ?? "Mosque Manager applicant",
         email: user.email ?? (typeof data.email === "string" ? data.email : null),
         emailVerified: user.emailVerified,
         authProvider: data.authProvider === "google.com" ? "google.com" : "password",

@@ -2,9 +2,12 @@ import {
   ADMIN_SESSION_COOKIE,
   ADMIN_SESSION_DURATION_MS,
   getFirebaseAdminAuth,
+  getFirebaseAdminDb,
 } from "@/lib/firebase-admin";
 import { isTrustedMutation, jsonResponse, readJsonBody, sessionCookieOptions } from "@/lib/http";
 import { sessionRequestSchema } from "@/lib/schemas";
+import { resolveAdminIdentity } from "@/lib/admin-access";
+import { FieldValue } from "firebase-admin/firestore";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,11 +34,23 @@ export async function POST(request: Request) {
   try {
     const decoded = await auth.verifyIdToken(body.data.idToken, true);
     const user = await auth.getUser(decoded.uid);
-    if (user.disabled || !user.emailVerified || user.customClaims?.role !== "superAdmin") {
+    if (user.disabled || !user.emailVerified) {
+      return jsonResponse({ error: "A verified, active administrator email is required." }, { status: 403 });
+    }
+    const db = getFirebaseAdminDb();
+    if (!db) return jsonResponse({ error: "Server-side administrator verification is not configured." }, { status: 503 });
+    const identity = await resolveAdminIdentity(user, db);
+    if (!identity) {
       return jsonResponse(
-        { error: "Access denied. A verified Super Admin role is required." },
+        { error: "Access denied. Ask the Super Admin to add this verified email to the admin team." },
         { status: 403 },
       );
+    }
+    if (identity.teamMemberId) {
+      await db.collection("admin_team_members").doc(identity.teamMemberId).set({
+        uid: user.uid,
+        lastLoginAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
     }
 
     const sessionCookie = await auth.createSessionCookie(body.data.idToken, {
@@ -45,6 +60,9 @@ export async function POST(request: Request) {
       success: true,
       uid: user.uid,
       email: user.email ?? "",
+      role: identity.role,
+      permissions: identity.permissions,
+      isSuperAdmin: identity.isSuperAdmin,
     });
     response.cookies.set(
       ADMIN_SESSION_COOKIE,

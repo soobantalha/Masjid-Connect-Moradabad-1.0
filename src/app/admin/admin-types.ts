@@ -1,17 +1,28 @@
-import type { Announcement, AuditEntry, GlobalEvent, Mosque, MosqueEvent, ZimmedarRequest } from "@/lib/types";
+import type { Announcement, AuditEntry, DailyPrayers, GlobalEvent, Mosque, MosqueEvent, VisitorProfile, ZimmedarRequest } from "@/lib/types";
 
 export interface AdminNotification { id: string; title: string; target: string; audience: string; status: "draft" | "sent" | "failed"; createdAt: string; delivered?: number }
 
-export type AdminTab = "overview" | "mosques" | "zimmedars" | "prayers" | "events" | "announcements" | "notifications" | "analytics" | "sheets" | "ads" | "security" | "settings";
+export type AdminTab = "overview" | "mosques" | "zimmedars" | "team" | "prayers" | "events" | "announcements" | "notifications" | "analytics" | "sheets" | "ads" | "security" | "settings";
+
+export interface AdminPrayerSchedule {
+  mosqueId: string;
+  date: string;
+  timings: DailyPrayers;
+  source: "mosque-verified" | "calculated-estimate";
+  updatedAt?: string | null;
+  updatedByName?: string | null;
+}
 
 export interface AdminState {
   mosques: Mosque[];
+  prayerSchedules: Record<string, AdminPrayerSchedule>;
   requests: (ZimmedarRequest & { locality?: string; ownerUid?: string })[];
   mosqueEvents: MosqueEvent[];
   globalEvents: GlobalEvent[];
   announcements: Announcement[];
   notifications: AdminNotification[];
   audit: AuditEntry[];
+  visitorProfiles: VisitorProfile[];
   settings: {
     reminderDays: number;
     warningDays: number;

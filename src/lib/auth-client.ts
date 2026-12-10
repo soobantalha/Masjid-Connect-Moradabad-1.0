@@ -46,18 +46,18 @@ export async function resendEmailVerification(user: User) {
 
 
 export async function establishZimmedarSession(user: User) {
-  const response = await fetch("/api/zimmedar/session", {
+  const response = await fetch("/api/manager/session", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ idToken: await user.getIdToken(true) }),
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "Server-side Zimmedar verification failed.");
+  if (!response.ok) throw new Error(result.error || "Server-side Mosque Manager verification failed.");
   return result.profile as { uid: string; displayName: string; mosqueId: string; status: string; role: string };
 }
 
 export async function clearZimmedarSession() {
-  await fetch("/api/zimmedar/session", { method: "DELETE" }).catch(() => undefined);
+  await fetch("/api/manager/session", { method: "DELETE" }).catch(() => undefined);
 }
 
 export async function clearAdminSession() {
@@ -97,7 +97,7 @@ export function authErrorMessage(cause: unknown, fallback = "Authentication fail
 export type ZimmedarAccountRecord = Record<string, unknown> | null;
 
 export async function fetchZimmedarAccount(user: User) {
-  const response = await fetch("/api/zimmedar/account", {
+  const response = await fetch("/api/manager/account", {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json" },

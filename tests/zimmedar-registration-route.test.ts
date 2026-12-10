@@ -46,7 +46,10 @@ const registration = {
   mosqueName: "Test Masjid",
   mosqueAddress: "Test address, Moradabad",
   locality: "Katghar",
+  applicantRole: "Committee secretary",
   position: "Committee secretary",
+  imamName: "",
+  mutawalliName: "",
   officialPhone: "",
 };
 
@@ -61,6 +64,14 @@ function post(url: string, body: unknown) {
 describe("server-side Zimmedar registration and account status", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.auth.verifyIdToken.mockResolvedValue({ uid: "owner-uid", firebase: { sign_in_provider: "google.com" } });
+    mocks.auth.getUser.mockResolvedValue({
+      uid: "owner-uid",
+      email: "zimmedar@example.com",
+      displayName: "Test Zimmedar",
+      disabled: false,
+      emailVerified: true,
+    });
     mocks.transaction.get.mockImplementation(async (ref: unknown) => ref === mocks.requestRef
       ? { exists: false, data: () => undefined }
       : { exists: false, data: () => undefined });
@@ -72,15 +83,30 @@ describe("server-side Zimmedar registration and account status", () => {
     expect(await response.json()).toMatchObject({ success: true, existing: false, status: "pending" });
     expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.requestRef, expect.objectContaining({
       ownerUid: "owner-uid",
+      fullName: "Test Zimmedar",
+      applicantRole: "Committee secretary",
       status: "pending",
       email: "zimmedar@example.com",
       emailVerified: true,
+      imamName: null,
+      mutawalliName: null,
     }));
     expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.profileRef, expect.objectContaining({
       role: "zimmedar",
       status: "pending",
       emailVerified: true,
     }), { merge: true });
+  });
+
+  it("accepts registration when Imam and Mutawalli names are unavailable", async () => {
+    const { imamName: _imamName, mutawalliName: _mutawalliName, position: _position, ...withoutLeadership } = registration;
+    const response = await register(post("/api/zimmedar/registration", withoutLeadership));
+    expect(response.status).toBe(200);
+    expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.requestRef, expect.objectContaining({
+      applicantRole: "Committee secretary",
+      imamName: null,
+      mutawalliName: null,
+    }));
   });
 
   it("does not overwrite an existing request", async () => {

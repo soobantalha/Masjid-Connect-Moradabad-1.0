@@ -6,6 +6,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { ServiceWorkerRegistration } from "@/components/service-worker";
 import { VisitorAnalytics } from "@/components/visitor-analytics";
 import { ConsentBanner } from "@/components/consent-banner";
+import { VisitorWelcome } from "@/components/visitor-welcome";
+import { CommandPalette } from "@/components/command-palette";
+import { MobileDock } from "@/components/mobile-dock";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -49,11 +52,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <PreferencesProvider>
           <a href="#main-content" className="fixed left-4 top-3 z-[100] -translate-y-20 rounded-full bg-emerald-950 px-5 py-3 text-sm text-white focus:translate-y-0">Skip to content</a>
           <SiteHeader />
-          <main id="main-content">{children}</main>
+          <main id="main-content" className="pb-24 md:pb-0">{children}</main>
           <SiteFooter />
+          <MobileDock />
+          <CommandPalette />
           <ServiceWorkerRegistration />
           <VisitorAnalytics />
           <ConsentBanner />
+          <VisitorWelcome />
         </PreferencesProvider>
       </body>
     </html>

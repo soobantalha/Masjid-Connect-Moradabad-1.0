@@ -8,12 +8,14 @@ import { ZimmedarsSection } from "./zimmedar-section";
 import { PrayerMonitoringSection } from "./prayer-section";
 import { AnnouncementsSection, EventsSection, NotificationsSection } from "./engagement-sections";
 import { AdsSection, AnalyticsSection, SecuritySection, SettingsSection, SheetsSection } from "./system-sections";
+import { TeamSection } from "./team-section";
 
 export function AdminSection({ tab, ...props }: SectionProps & { tab: AdminTab }) {
   switch (tab) {
     case "overview": return <OverviewSection {...props} />;
     case "mosques": return <MosquesSection {...props} />;
     case "zimmedars": return <ZimmedarsSection {...props} />;
+    case "team": return <TeamSection notify={props.notify} />;
     case "prayers": return <PrayerMonitoringSection {...props} />;
     case "events": return <EventsSection {...props} />;
     case "announcements": return <AnnouncementsSection {...props} />;

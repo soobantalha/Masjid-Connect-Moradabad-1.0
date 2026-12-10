@@ -16,7 +16,7 @@ vi.mock("@/lib/firebase-admin", () => ({
   getFirebaseAdminDb: () => mocks.db,
 }));
 
-import { configuredMasterSpreadsheetId, getSheetsStatus, SheetsSyncError, syncGoogleSheets } from "@/lib/google-sheets";
+import { configuredMasterSpreadsheetId, configuredVisitorSpreadsheetId, getSheetsStatus, SheetsSyncError, spreadsheetUrl, syncGoogleSheets } from "@/lib/google-sheets";
 
 describe("Google Sheets synchronization configuration", () => {
   beforeEach(() => {
@@ -50,6 +50,12 @@ describe("Google Sheets synchronization configuration", () => {
   it("accepts a real spreadsheet URL", () => {
     vi.stubEnv("GOOGLE_SHEETS_MASTER_SPREADSHEET_ID", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz1234567890/edit");
     expect(configuredMasterSpreadsheetId()).toBe("1AbCdEfGhIjKlMnOpQrStUvWxYz1234567890");
+  });
+
+  it("supports a separate private visitor user workbook", () => {
+    vi.stubEnv("GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID", "https://docs.google.com/spreadsheets/d/1VisitorWorkbook1234567890/edit");
+    expect(configuredVisitorSpreadsheetId()).toBe("1VisitorWorkbook1234567890");
+    expect(spreadsheetUrl("1VisitorWorkbook1234567890")).toContain("docs.google.com/spreadsheets/d/1VisitorWorkbook1234567890");
   });
 
   it("rejects an Apps Script web-app URL instead of treating it as a workbook", async () => {

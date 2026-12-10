@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   const auth = getFirebaseAdminAuth();
   const db = getFirebaseAdminDb();
   if (!auth || !db) {
-    return jsonResponse({ error: "Server-side Zimmedar registration is not configured." }, { status: 503 });
+    return jsonResponse({ error: "Server-side Mosque Manager registration is not configured." }, { status: 503 });
   }
 
   const body = await readJsonBody(request, zimmedarRegistrationSchema);
@@ -71,7 +71,7 @@ export async function POST(request: Request) {
         profileSnap.exists
         && (profileStatus !== "pending" || (typeof profileRole === "string" && profileRole !== "zimmedar"))
       ) {
-        throw new RegistrationError("This account already has a Zimmedar profile. Sign in to view its status.", 409);
+        throw new RegistrationError("This account already has a Mosque Manager profile. Sign in to view its status.", 409);
       }
 
       const now = FieldValue.serverTimestamp();
@@ -90,7 +90,10 @@ export async function POST(request: Request) {
         locality: body.data.locality,
         city: "Moradabad",
         state: "Uttar Pradesh",
-        position: body.data.position,
+        applicantRole: body.data.applicantRole,
+        position: body.data.position || "Not specified",
+        imamName: body.data.imamName ?? null,
+        mutawalliName: body.data.mutawalliName ?? null,
         mosqueOfficialPhone: body.data.officialPhone || null,
         status: "pending",
         createdAt: now,
@@ -117,7 +120,7 @@ export async function POST(request: Request) {
     if (error instanceof RegistrationError) {
       return jsonResponse({ error: error.message }, { status: error.status });
     }
-    console.error("Zimmedar registration failed", error instanceof Error ? error.message : "unknown error");
+    console.error("Mosque Manager registration failed", error instanceof Error ? error.message : "unknown error");
     return jsonResponse({ error: "Your verification request could not be submitted." }, { status: 500 });
   }
 }

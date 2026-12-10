@@ -31,6 +31,16 @@ vi.mock("@/lib/privileged-auth", () => {
   }
   return {
     AccessError,
+    requireAdminAccess: vi.fn(async () => ({
+      uid: "admin-uid",
+      email: "admin@example.com",
+      displayName: "Admin",
+      role: "super_admin",
+      permissions: [],
+      isSuperAdmin: true,
+      auth: {},
+      db: mocks.db,
+    })),
     requireSuperAdminAccess: vi.fn(async () => ({ uid: "admin-uid", auth: {}, db: mocks.db })),
   };
 });

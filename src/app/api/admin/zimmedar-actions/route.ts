@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
-import { cookies } from "next/headers";
 import { FieldValue, Timestamp } from "firebase-admin/firestore";
 import {
-  ADMIN_SESSION_COOKIE,
   getFirebaseAdminAuth,
   getFirebaseAdminDb,
 } from "@/lib/firebase-admin";
 import { isTrustedMutation, jsonResponse, readJsonBody } from "@/lib/http";
 import { zimmedarAdminActionSchema } from "@/lib/schemas";
+import { AccessError, requireAdminAccess } from "@/lib/privileged-auth";
+import { canAdmin } from "@/lib/admin-permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,23 +24,19 @@ function serializeMessage(doc: FirebaseFirestore.QueryDocumentSnapshot) {
     id: doc.id,
     body: typeof data.body === "string" ? data.body : "",
     senderRole: data.senderRole === "zimmedar" ? "zimmedar" : "superAdmin",
+    senderName: typeof data.senderName === "string" ? data.senderName : null,
+    senderEmail: typeof data.senderEmail === "string" ? data.senderEmail : null,
     createdAt: typeof data.createdAt?.toDate === "function" ? data.createdAt.toDate().toISOString() : null,
   };
 }
 
-async function requireSuperAdmin() {
-  const auth = getFirebaseAdminAuth();
-  if (!auth) return null;
-  const session = (await cookies()).get(ADMIN_SESSION_COOKIE)?.value;
-  if (!session) return null;
-  try {
-    const decoded = await auth.verifySessionCookie(session, true);
-    const user = await auth.getUser(decoded.uid);
-    if (user.disabled || !user.emailVerified || user.customClaims?.role !== "superAdmin") return null;
-    return { uid: user.uid };
-  } catch {
-    return null;
-  }
+function actorAuditFields(actor: { uid: string; email?: string; displayName?: string; role?: string }) {
+  return {
+    actorId: actor.uid,
+    actorEmail: actor.email ?? null,
+    actorName: actor.displayName ?? null,
+    actorRole: actor.role ?? null,
+  };
 }
 
 export async function POST(request: Request) {
@@ -54,20 +50,31 @@ export async function POST(request: Request) {
     return jsonResponse({ error: "Server-side administrator verification is not configured." }, { status: 503 });
   }
 
-  const actor = await requireSuperAdmin();
-  if (!actor) {
-    return jsonResponse({ error: "Verified Super Admin access is required." }, { status: 403 });
+  let actor;
+  try {
+    actor = await requireAdminAccess();
+  } catch (error) {
+    return jsonResponse(
+      { error: error instanceof Error ? error.message : "Verified administrator access is required." },
+      { status: error instanceof AccessError ? error.status : 403 },
+    );
   }
 
   const body = await readJsonBody(request, zimmedarAdminActionSchema);
   if (!body.success) return body.response;
+  const mayView = canAdmin(actor.permissions, "verify_mosques", actor.isSuperAdmin)
+    || canAdmin(actor.permissions, "view_reports", actor.isSuperAdmin);
+  const mayVerify = canAdmin(actor.permissions, "verify_mosques", actor.isSuperAdmin);
+  if (body.data.action === "getThread" ? !mayView : !mayVerify) {
+    return jsonResponse({ error: "Your admin role does not include mosque verification access." }, { status: 403 });
+  }
 
   try {
     if (body.data.action === "setStatus") {
       const { uid, status } = body.data;
       const userRef = db.collection("users").doc(uid);
       const snap = await userRef.get();
-      if (!snap.exists) throw new ActionError("Zimmedar user not found.", 404);
+      if (!snap.exists) throw new ActionError("Mosque Manager user not found.", 404);
       const data = snap.data()!;
       await userRef.set({ status, updatedAt: FieldValue.serverTimestamp(), statusChangedBy: actor.uid }, { merge: true });
       if (status === "active") {
@@ -78,7 +85,7 @@ export async function POST(request: Request) {
         await auth.revokeRefreshTokens(uid);
       }
       await db.collection("audit_logs").add({
-        actorId: actor.uid,
+        ...actorAuditFields(actor),
         action: `zimmedar.${status}`,
         targetType: "user",
         targetId: uid,
@@ -93,7 +100,7 @@ export async function POST(request: Request) {
       const { requestId } = body.data;
       const requestRef = db.collection("zimmedar_requests").doc(requestId);
       const snap = await requestRef.get();
-      if (!snap.exists) throw new ActionError("Zimmedar request not found.", 404);
+      if (!snap.exists) throw new ActionError("Mosque Manager request not found.", 404);
       const data = snap.data()!;
       const messages = await requestRef.collection("messages").orderBy("createdAt", "asc").limit(100).get();
       return jsonResponse({
@@ -109,7 +116,7 @@ export async function POST(request: Request) {
       const { requestId, message } = body.data;
       const requestRef = db.collection("zimmedar_requests").doc(requestId);
       const snap = await requestRef.get();
-      if (!snap.exists) throw new ActionError("Zimmedar request not found.", 404);
+      if (!snap.exists) throw new ActionError("Mosque Manager request not found.", 404);
       const data = snap.data()!;
       const status = typeof data.status === "string" ? data.status : "pending";
       if (status !== "pending" && status !== "evidence-requested") {
@@ -126,6 +133,8 @@ export async function POST(request: Request) {
         body: message,
         senderRole: "superAdmin",
         senderUid: actor.uid,
+        senderName: actor.displayName,
+        senderEmail: actor.email,
         createdAt: FieldValue.serverTimestamp(),
       });
       batch.set(requestRef, {
@@ -134,13 +143,15 @@ export async function POST(request: Request) {
         lastMessage: message,
         lastMessageAt: FieldValue.serverTimestamp(),
         lastMessageBy: "superAdmin",
+        lastMessageByName: actor.displayName,
+        lastMessageByEmail: actor.email,
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
       // Mirror the latest note onto the private pre-approval profile so the
       // applicant's account/status view has it even before opening the thread.
       batch.set(profileRef, {
         ...(profileSnap.exists ? {} : {
-          displayName: typeof data.fullName === "string" ? data.fullName : "Zimmedar applicant",
+          displayName: typeof data.fullName === "string" ? data.fullName : "Mosque Manager applicant",
           email: typeof data.email === "string" ? data.email : null,
           emailVerified: data.emailVerified === true,
           authProvider: data.authProvider === "google.com" ? "google.com" : "password",
@@ -167,7 +178,7 @@ export async function POST(request: Request) {
 
     if (decision === "approved") {
       const initial = await requestRef.get();
-      if (!initial.exists) throw new ActionError("Zimmedar request not found.", 404);
+      if (!initial.exists) throw new ActionError("Mosque Manager request not found.", 404);
       const initialData = initial.data()!;
       if (typeof initialData.ownerUid !== "string" || typeof initialData.email !== "string") {
         throw new ActionError("The applicant account details are incomplete.", 409);
@@ -195,7 +206,7 @@ export async function POST(request: Request) {
 
     await db.runTransaction(async (transaction) => {
       const snap = await transaction.get(requestRef);
-      if (!snap.exists) throw new ActionError("Zimmedar request not found.", 404);
+      if (!snap.exists) throw new ActionError("Mosque Manager request not found.", 404);
       const data = snap.data()!;
       if (data.status !== "pending" && data.status !== "evidence-requested") {
         throw new ActionError("This request has already reached a final decision.", 409);
@@ -261,6 +272,8 @@ export async function POST(request: Request) {
       transaction.set(requestRef, {
         status: decision,
         reviewedBy: actor.uid,
+        reviewedByName: actor.displayName,
+        reviewedByEmail: actor.email,
         reviewedAt: FieldValue.serverTimestamp(),
         reviewNote: reason,
         mosqueId,
@@ -272,6 +285,8 @@ export async function POST(request: Request) {
         body: messageBody,
         senderRole: "superAdmin",
         senderUid: actor.uid,
+        senderName: actor.displayName,
+        senderEmail: actor.email,
         createdAt: FieldValue.serverTimestamp(),
       });
       transaction.set(db.collection("verification_history").doc(), {
@@ -279,12 +294,15 @@ export async function POST(request: Request) {
         decision,
         note: reason,
         actorId: actor.uid,
+        actorName: actor.displayName,
+        actorEmail: actor.email,
+        actorRole: actor.role,
         ownerUid,
         mosqueId,
         createdAt: FieldValue.serverTimestamp(),
       });
       transaction.set(db.collection("audit_logs").doc(), {
-        actorId: actor.uid,
+        ...actorAuditFields(actor),
         action: `zimmedar.${decision}`,
         targetType: "zimmedar_request",
         targetId: requestId,
@@ -301,7 +319,7 @@ export async function POST(request: Request) {
     return jsonResponse({ success: true, status: decision, mosqueId });
   } catch (error) {
     if (error instanceof ActionError) return jsonResponse({ error: error.message }, { status: error.status });
-    console.error("Zimmedar admin action failed", error instanceof Error ? error.message : "unknown error");
-    return jsonResponse({ error: "The Zimmedar action could not be completed." }, { status: 500 });
+    console.error("Mosque Manager admin action failed", error instanceof Error ? error.message : "unknown error");
+    return jsonResponse({ error: "The Mosque Manager action could not be completed." }, { status: 500 });
   }
 }

@@ -17,7 +17,7 @@ export async function GET() {
 }
 
 /**
- * Creates a Zimmedar browser session only after the server has verified the
+ * Creates a Mosque Manager browser session only after the server has verified the
  * Firebase identity, custom claims and current private user record.
  */
 export async function POST(request: Request) {
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
   const db = getFirebaseAdminDb();
   if (!auth || !db) {
     return jsonResponse(
-      { error: "Server-side Zimmedar verification is not configured." },
+      { error: "Server-side Mosque Manager verification is not configured." },
       { status: 503 },
     );
   }
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     const mosqueId = claims.mosqueId;
     if (user.disabled || !user.emailVerified || claims.role !== "zimmedar" || typeof mosqueId !== "string") {
       return jsonResponse(
-        { error: "This account does not have approved, active Zimmedar access." },
+        { error: "This account does not have approved, active Mosque Manager access." },
         { status: 403 },
       );
     }
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
       mosqueSnap.data()?.zimmedarId !== user.uid
     ) {
       return jsonResponse(
-        { error: "This account does not have approved, active Zimmedar access." },
+        { error: "This account does not have approved, active Mosque Manager access." },
         { status: 403 },
       );
     }
@@ -75,7 +75,7 @@ export async function POST(request: Request) {
       success: true,
       profile: {
         uid: user.uid,
-        displayName: profile.displayName || user.displayName || "Zimmedar",
+        displayName: profile.displayName || user.displayName || "Mosque Manager",
         mosqueId,
         status: "active",
         role: "zimmedar",
@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     return response;
   } catch {
     return jsonResponse(
-      { error: "The Zimmedar session could not be verified." },
+      { error: "The Mosque Manager session could not be verified." },
       { status: 401 },
     );
   }

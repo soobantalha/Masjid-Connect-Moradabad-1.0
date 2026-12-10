@@ -6,7 +6,7 @@ import { Logo } from "./logo";
 
 export function SiteFooter() {
   const pathname = usePathname();
-  if (pathname.startsWith("/admin") || pathname.startsWith("/zimmedar/dashboard")) return null;
+  if (pathname.startsWith("/admin") || pathname.startsWith("/manager/dashboard")) return null;
   return (
     <footer className="mt-20 border-t bg-emerald-950 text-white">
       <div className="page-shell grid gap-10 py-12 md:grid-cols-[1.4fr_1fr_1fr]">
@@ -17,7 +17,7 @@ export function SiteFooter() {
         </div>
         <div>
           <h3 className="text-xs font-bold uppercase tracking-[.18em] text-champagne">Explore</h3>
-          <div className="mt-4 flex flex-col gap-3 text-sm text-white/70"><Link href="/mosques" className="hover:text-white">Mosque directory</Link><Link href="/events" className="hover:text-white">Community events</Link><Link href="/zimmedar/register" className="hover:text-white">Request Zimmedar access</Link><Link href="/about" className="hover:text-white">About the network</Link></div>
+          <div className="mt-4 flex flex-col gap-3 text-sm text-white/70"><Link href="/home" className="hover:text-white">Main experience</Link><Link href="/explore" className="hover:text-white">Explore the network</Link><Link href="/mosques" className="hover:text-white">Mosque directory</Link><Link href="/events" className="hover:text-white">Community events</Link><Link href="/manager/register" className="hover:text-white">Request Mosque Manager access</Link><Link href="/about" className="hover:text-white">About the network</Link></div>
         </div>
         <div>
           <h3 className="text-xs font-bold uppercase tracking-[.18em] text-champagne">Trust & privacy</h3>

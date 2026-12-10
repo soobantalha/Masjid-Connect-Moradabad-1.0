@@ -38,9 +38,27 @@ const nextConfig: NextConfig = {
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
       {
+        source: "/manager/:path*",
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      },
+      {
         source: "/zimmedar/:path*",
         headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
       },
+    ];
+  },
+  async redirects() {
+    return [
+      { source: "/zimmedar", destination: "/manager/login", permanent: false },
+      { source: "/zimmedar/:path*", destination: "/manager/:path*", permanent: false },
+    ];
+  },
+  async rewrites() {
+    return [
+      // English browser-facing API paths. The original route files remain the
+      // implementation and stay reachable for existing integrations.
+      { source: "/api/manager/:path*", destination: "/api/zimmedar/:path*" },
+      { source: "/api/admin/manager-actions", destination: "/api/admin/zimmedar-actions" },
     ];
   },
 };

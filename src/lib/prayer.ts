@@ -84,6 +84,7 @@ export function prayerDateForClock(clock: string, from = new Date()) {
 }
 
 export interface NextPrayer { name: PrayerName; at: Date; isJamaat: boolean }
+export type PrayerFocus = "next" | "azaan" | "jamaat";
 
 export function getNextPrayer(timings: DailyPrayers, from = new Date()): NextPrayer {
   const candidates: NextPrayer[] = [];
@@ -99,6 +100,39 @@ export function getNextPrayer(timings: DailyPrayers, from = new Date()): NextPra
   if (candidates.length) return candidates.sort((a, b) => a.at.getTime() - b.at.getTime())[0];
   const tomorrow = new Date(from.getTime() + 24 * 60 * 60 * 1000);
   return { name: "fajr", at: prayerDateForClock(timings.fajr.azaan, tomorrow), isJamaat: false };
+}
+
+/**
+ * Returns the next event for the visitor's chosen prayer focus. "next" keeps
+ * the combined chronological Azaan/Jamaat behaviour; the other modes let a
+ * visitor deliberately follow only Azaan or only published Jamaat times.
+ */
+export function getNextPrayerForMode(
+  timings: DailyPrayers,
+  from = new Date(),
+  mode: PrayerFocus = "next",
+): NextPrayer | null {
+  if (mode === "next") return getNextPrayer(timings, from);
+  const candidates: NextPrayer[] = [];
+  for (const name of PRAYER_ORDER) {
+    if (mode === "azaan") {
+      const at = prayerDateForClock(timings[name].azaan, from);
+      if (at > from) candidates.push({ name, at, isJamaat: false });
+      continue;
+    }
+    const jamaat = timings[name].jamaat;
+    if (!jamaat) continue;
+    const at = prayerDateForClock(jamaat, from);
+    if (at > from) candidates.push({ name, at, isJamaat: true });
+  }
+  if (candidates.length) return candidates.sort((a, b) => a.at.getTime() - b.at.getTime())[0];
+
+  const tomorrow = new Date(from.getTime() + 24 * 60 * 60 * 1000);
+  if (mode === "azaan") {
+    return { name: "fajr", at: prayerDateForClock(timings.fajr.azaan, tomorrow), isJamaat: false };
+  }
+  if (!timings.fajr.jamaat) return null;
+  return { name: "fajr", at: prayerDateForClock(timings.fajr.jamaat, tomorrow), isJamaat: true };
 }
 
 export function formatCountdown(ms: number) {

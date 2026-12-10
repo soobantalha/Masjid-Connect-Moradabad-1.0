@@ -3,18 +3,22 @@
 **Connecting Mosques. Connecting Communities.**  
 A product of **Sooban Talha Technologies**.
 
-A **web-only**, mobile-responsive platform for verified mosque information, calculated and mosque-verified prayer timings, community events, announcements and responsible notifications. It includes the public visitor website/PWA, Zimmedar portal, private Super Admin dashboard, shared Firebase backend, Firestore security rules, Cloud Functions and Google Sheets reporting. It is designed for Moradabad first and city-scoped expansion later.
+A **web-only**, mobile-responsive platform for verified mosque information, calculated and mosque-verified prayer timings, community events, announcements and responsible notifications. It includes the public visitor website/PWA, Mosque Manager portal, private Super Admin dashboard, shared Firebase backend, Firestore security rules, Cloud Functions and Google Sheets reporting. It is designed for Moradabad first and city-scoped expansion later.
 
 > **Scope:** there is no native/mobile application and no QR scanner, QR-code or QR-token system. No Firebase Storage or mosque media/document uploads are included.
 >
 > **Current environment status:** demo mode has been removed. Firebase must be configured before public records, authentication or privileged workflows operate. Firebase, Vercel, GitHub, Google Sheets and AdSense are **not connected or deployed from this workspace** because external credentials were not supplied. See `DEVELOPMENT_PROGRESS.md` for exact status.
+
+The public experience now has separate **Landing** (`/`), **Prayer companion** (`/home`) and **Explorer** (`/explore`) pages. The old `/zimmedar/*` URLs redirect to the English `/manager/*` routes, and the former `/api/zimmedar/*` endpoints remain available through rewrites for compatibility.
+
+Visitor profiles remain local-first. Optional admin reporting requires explicit consent. Set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` to place the private visitor user sheet in its own workbook; otherwise it is the `Private Visitor Profiles` worksheet in the master workbook.
 
 ## Product surfaces
 
 | Surface | Path/project | Purpose |
 |---|---|---|
 | Visitor website & PWA | `src/app/` | Directory, map, calculated and mosque-verified timings, events, announcements, offline cache and local preferences |
-| Zimmedar portal | `src/app/zimmedar/` | Email/password and Google sign-in, email verification, assigned-mosque management |
+| Mosque Manager portal | `src/app/zimmedar/` | Email/password and Google sign-in, email verification, assigned-mosque management |
 | Super Admin | `src/app/admin/` | Verification, mosque/prayer/event/notification/reporting/ad/security/settings modules |
 | Firebase backend | `functions/`, `firestore.rules`, `src/app/api/` | Audited same-origin privileged operations, FCM web push, reliability jobs and Sheets sync |
 | Brand | `public/brand/` | Original SVG/PNG logo family, app icons and brand guidelines |
@@ -22,7 +26,7 @@ A **web-only**, mobile-responsive platform for verified mosque information, calc
 ## Architecture
 
 ```text
-Next.js visitor / Zimmedar / Super Admin
+Next.js visitor / Mosque Manager / Super Admin
                   |
           Firebase Auth (web)
                   |
@@ -33,7 +37,7 @@ Next.js visitor / Zimmedar / Super Admin
 ```
 
 - Firebase is the source of truth. Google Sheets is a synchronised reporting destination.
-- Public reads contain only public fields. Private Zimmedar contact records are restricted.
+- Public reads contain only public fields. Private Mosque Manager contact records are restricted.
 - Roles are server-issued custom claims. A frontend role field is never trusted.
 - V1.0 has no mobile app, QR system, Firebase Storage, or document/image uploads.
 - Runtime Zod validation guards public records and privileged session payloads; APIs reject oversized, malformed and cross-origin requests.

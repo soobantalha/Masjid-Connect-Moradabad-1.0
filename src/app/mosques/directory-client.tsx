@@ -11,8 +11,13 @@ import { usePreferences } from "@/lib/preferences";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export default function DirectoryClient({ mosques }: { mosques: Mosque[] }) {
-  return <Suspense fallback={<div className="page-shell py-16"><div className="skeleton h-12 w-72" /><div className="skeleton mt-6 h-96 w-full" /></div>}><DirectoryExplorer mosques={mosques} /></Suspense>;
+type DirectoryClientProps = {
+  mosques: Mosque[];
+  variant?: "directory" | "explore";
+};
+
+export default function DirectoryClient({ mosques, variant = "directory" }: DirectoryClientProps) {
+  return <Suspense fallback={<div className="page-shell py-16"><div className="skeleton h-12 w-72" /><div className="skeleton mt-6 h-96 w-full" /></div>}><DirectoryExplorer mosques={mosques} variant={variant} /></Suspense>;
 }
 
 function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number) {
@@ -23,7 +28,7 @@ function distanceKm(aLat: number, aLng: number, bLat: number, bLng: number) {
   return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 }
 
-function DirectoryExplorer({ mosques }: { mosques: Mosque[] }) {
+function DirectoryExplorer({ mosques, variant }: { mosques: Mosque[]; variant: "directory" | "explore" }) {
   const params = useSearchParams();
   const { preferences } = usePreferences();
   const [query, setQuery] = useState("");
@@ -51,7 +56,7 @@ function DirectoryExplorer({ mosques }: { mosques: Mosque[] }) {
 
   return <>
     <EnvironmentNotice />
-    <section className="page-shell pt-9 sm:pt-12"><div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between"><div><p className="eyebrow">Moradabad · Uttar Pradesh</p><h1 className="mt-2 font-display text-4xl font-bold tracking-[-.05em] sm:text-5xl">Find your mosque</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">Search verified mosque records, compare today’s Jamaat times and get directions.</p></div></div>
+    <section className="page-shell pt-9 sm:pt-12"><div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between"><div><p className="eyebrow">{variant === "explore" ? "Discover · Moradabad" : "Moradabad · Uttar Pradesh"}</p><h1 className="mt-2 font-display text-4xl font-bold tracking-[-.05em] sm:text-5xl">{variant === "explore" ? "Explore your community" : "Find your mosque"}</h1><p className="mt-3 max-w-xl text-sm leading-6 text-slate-500">{variant === "explore" ? "Move from prayer times to verified mosque profiles, local programmes and directions — all without an account." : "Search verified mosque records, compare today’s Jamaat times and get directions."}</p></div>{variant === "explore" && <div className="flex gap-2"><a href="/home" className="secondary-button !min-h-10 !px-4 !text-xs">Today’s prayers</a><a href="/events" className="secondary-button !min-h-10 !px-4 !text-xs">Events</a></div>}</div>
       <div className="glass-card mt-8 rounded-[26px] p-3 sm:p-4"><div className="flex flex-col gap-3 lg:flex-row"><label className="relative flex-1"><span className="sr-only">Search mosques</span><Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} /><input value={query} onChange={(e) => setQuery(e.target.value)} className="field !pl-11" placeholder={t(preferences.locale, "searchPlaceholder")} type="search" /></label><div className="flex gap-2"><label className="relative min-w-[160px] flex-1"><span className="sr-only">Filter by locality</span><SlidersHorizontal className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={15} /><select value={locality} onChange={(e) => setLocality(e.target.value)} className="field !pl-10"><option value="all">All localities</option>{localities.map((item) => <option key={item} value={item}>{item}</option>)}</select></label><button onClick={locate} className="secondary-button shrink-0"><LocateFixed size={16} /><span className="hidden sm:inline">Near me</span></button><div className="flex rounded-full border bg-white/60 p-1 dark:bg-white/5"><button onClick={() => setView("list")} className={cn("flex h-10 w-10 items-center justify-center rounded-full", view === "list" && "bg-emerald-950 text-white dark:bg-champagne dark:text-emerald-950")} aria-label="List view" aria-pressed={view === "list"}><LayoutGrid size={16} /></button><button onClick={() => setView("map")} className={cn("flex h-10 w-10 items-center justify-center rounded-full", view === "map" && "bg-emerald-950 text-white dark:bg-champagne dark:text-emerald-950")} aria-label="Map view" aria-pressed={view === "map"}><Map size={16} /></button></div></div></div>
       {locationError && <p className="mt-3 px-2 text-xs text-amber-700 dark:text-amber-200">{locationError}</p>}
     </div>

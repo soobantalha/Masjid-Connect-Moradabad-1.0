@@ -1,4 +1,5 @@
-import { AccessError, requireSuperAdminAccess } from "@/lib/privileged-auth";
+import { AccessError, requireAdminAccess } from "@/lib/privileged-auth";
+import { canAdmin, type AdminPermission } from "@/lib/admin-permissions";
 import { jsonResponse, serverErrorMessage } from "@/lib/http";
 import { serializeRecord } from "@/lib/server-records";
 
@@ -18,7 +19,10 @@ function newest(rows: Row[], field: string) {
  */
 export async function GET() {
   try {
-    const { db } = await requireSuperAdminAccess();
+    const actor = await requireAdminAccess();
+    const { db } = actor;
+    const can = (permission: AdminPermission) => canAdmin(actor.permissions, permission, actor.isSuperAdmin);
+    const empty = { rows: [] as Row[], error: null as string | null };
 
     async function read(collection: string, limit: number) {
       try {
@@ -34,15 +38,38 @@ export async function GET() {
       }
     }
 
-    const [mosques, requests, mosqueEvents, globalEvents, announcements, notifications, audit] = await Promise.all([
-      read("mosques", 1000),
-      read("zimmedar_requests", 500),
-      read("mosque_events", 500),
-      read("global_events", 500),
-      read("announcements", 500),
-      read("notification_logs", 300),
-      read("audit_logs", 500),
+    const canReadMosques = can("manage_mosques") || can("verify_mosques") || can("manage_content") || can("manage_prayers") || can("view_reports");
+    const canReadContent = can("manage_content") || can("view_reports");
+    const [mosques, prayerTimes, requests, mosqueEvents, globalEvents, announcements, notifications, audit, visitorProfiles] = await Promise.all([
+      canReadMosques ? read("mosques", 1000) : empty,
+      canReadMosques ? read("prayer_times", 5000) : empty,
+      can("verify_mosques") ? read("zimmedar_requests", 500) : empty,
+      canReadContent ? read("mosque_events", 500) : empty,
+      canReadContent ? read("global_events", 500) : empty,
+      canReadContent ? read("announcements", 500) : empty,
+      can("manage_notifications") || can("view_reports") ? read("notification_logs", 300) : empty,
+      actor.isSuperAdmin ? read("audit_logs", 500) : empty,
+      can("view_reports") ? read("visitor_profiles", 1000) : empty,
     ]);
+
+    const prayerSchedules: Record<string, Row> = {};
+    for (const row of prayerTimes.rows) {
+      const mosqueId = typeof row.mosqueId === "string" ? row.mosqueId : "";
+      if (!mosqueId || !row.timings) continue;
+      const previous = prayerSchedules[mosqueId];
+      const previousKey = previous ? `${String(previous.date ?? "")}|${String(previous.updatedAt ?? "")}` : "";
+      const nextKey = `${String(row.date ?? "")}|${String(row.updatedAt ?? "")}`;
+      if (!previous || nextKey.localeCompare(previousKey) > 0) {
+        prayerSchedules[mosqueId] = {
+          mosqueId,
+          date: String(row.date ?? ""),
+          timings: row.timings,
+          source: row.source === "mosque-verified" ? "mosque-verified" : "calculated-estimate",
+          updatedAt: typeof row.updatedAt === "string" ? row.updatedAt : null,
+          updatedByName: typeof row.updatedByName === "string" ? row.updatedByName : null,
+        };
+      }
+    }
 
     let settings: Row = {};
     let settingsError: string | null = null;
@@ -56,6 +83,7 @@ export async function GET() {
     const errors = Object.fromEntries(
       [
         ["mosques", mosques.error],
+        ["prayerTimes", prayerTimes.error],
         ["requests", requests.error],
         ["mosqueEvents", mosqueEvents.error],
         ["globalEvents", globalEvents.error],
@@ -63,17 +91,28 @@ export async function GET() {
         ["notifications", notifications.error],
         ["audit", audit.error],
         ["settings", settingsError],
+        ["visitorProfiles", visitorProfiles.error],
       ].filter((entry): entry is [string, string] => typeof entry[1] === "string"),
     );
 
     return jsonResponse({
+      actor: {
+        uid: actor.uid,
+        email: actor.email,
+        displayName: actor.displayName,
+        role: actor.role,
+        permissions: actor.permissions,
+        isSuperAdmin: actor.isSuperAdmin,
+      },
       mosques: mosques.rows.sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""))),
+      prayerSchedules,
       requests: newest(requests.rows, "createdAt"),
       mosqueEvents: newest(mosqueEvents.rows, "date"),
       globalEvents: newest(globalEvents.rows, "date"),
       announcements: newest(announcements.rows, "publishedAt"),
       notifications: newest(notifications.rows, "createdAt"),
       audit: newest(audit.rows, "createdAt"),
+      visitorProfiles: newest(visitorProfiles.rows, "createdAt"),
       settings,
       errors,
     });

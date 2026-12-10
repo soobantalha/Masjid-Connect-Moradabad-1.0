@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Loads the signed-in Zimmedar's assigned mosque and publishable records via
+ * Loads the signed-in Mosque Manager's assigned mosque and publishable records via
  * the Admin SDK. This keeps the portal usable even when browser Firestore
  * rules/indexes have not been deployed, while every result is scoped to the
  * server-derived mosqueId.
@@ -54,7 +54,7 @@ export async function GET() {
     return jsonResponse({ mosque, events, announcements, logs, timings: schedule?.timings ?? null });
   } catch (error) {
     if (error instanceof AccessError) return jsonResponse({ error: error.message }, { status: error.status });
-    console.error("Unable to load Zimmedar content", error instanceof Error ? error.message : "unknown error");
+    console.error("Unable to load Mosque Manager content", error instanceof Error ? error.message : "unknown error");
     return jsonResponse({ error: "Your assigned mosque records could not be loaded." }, { status: 500 });
   }
 }

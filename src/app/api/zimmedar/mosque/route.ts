@@ -26,7 +26,7 @@ export async function GET() {
 
 /**
  * Updates only the safe public profile fields of the caller's assigned mosque.
- * Role, verification, active state, ID and Zimmedar ownership cannot be changed.
+ * Role, verification, active state, ID and Mosque Manager ownership cannot be changed.
  */
 export async function PATCH(request: Request) {
   if (!isTrustedMutation(request)) {
