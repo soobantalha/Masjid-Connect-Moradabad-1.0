@@ -29,7 +29,7 @@ export function NotificationsSection({ state, setState, notify, audit, call }: S
     const record = { id: `notification-${Date.now()}`, title: form.title, target: form.audience === "city" ? "Moradabad" : state.mosques.find((m) => m.id === form.mosqueId)?.name ?? "Selected mosque", audience: form.audience === "city" ? "City-wide" : "Mosque subscribers", status: live ? "sent" as const : "draft" as const, createdAt: new Date().toISOString(), delivered: live ? 0 : undefined };
     setState((current) => ({ ...current, notifications: [record, ...current.notifications] }));
     audit("notification.requested", "notification", record.id, undefined, { title: form.title, audience: form.audience });
-    notify(live ? "Notification accepted by the server for FCM delivery." : "Notification saved as a preview draft. No push message was sent.");
+    notify(live ? "Notification accepted by the server for FCM delivery." : "Cloud Functions are unavailable. No push message was sent.");
     setForm({ ...form, title: "", body: "" });
   }
   return <><PageTitle eyebrow="Firebase Cloud Messaging" title="Notification management" description="Send mosque-specific or city-wide announcements. Delivery depends on user consent, device permissions, topic subscription and FCM availability." />

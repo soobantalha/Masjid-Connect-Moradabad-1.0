@@ -56,7 +56,7 @@
 
 ### Super Admin
 
-- [x] All requested modules present with functional preview state.
+- [x] All requested modules present with production data states.
 - [x] Approval/rejection/evidence decisions wired to callable.
 - [x] Manual prayer correction and restore path.
 - [x] Global search across mosques/requests.

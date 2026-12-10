@@ -1,6 +1,6 @@
 /**
  * Initializes only the real configuration documents required by Masjid Connect.
- * It does not create demo mosques, visitors, analytics, notifications or revenue.
+ * It does not create sample mosques, visitors, analytics, notifications or revenue.
  *
  * Required environment variables:
  *   GOOGLE_APPLICATION_CREDENTIALS=/secure/path/service-account.json
@@ -119,7 +119,7 @@ async function main() {
   console.log(sheetsRegistry
     ? `Registered ${Object.keys(sheetsRegistry).length} existing Google Sheets workbooks.`
     : "No Sheets registry supplied. Cloud Functions can create workbooks during the first Super Admin sync.");
-  console.log("No demo mosques, analytics, visitors, notifications or advertising revenue were created.");
+  console.log("No sample mosques, analytics, visitors, notifications or advertising revenue were created.");
 }
 
 main().catch((error) => {

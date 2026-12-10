@@ -1,6 +1,6 @@
 # Firestore + Google Sheets Bootstrap
 
-This guide initializes real configuration without inserting demo mosques, visitors, analytics, notifications, or revenue. Two ready-to-use source files are included:
+This guide initializes real configuration without inserting sample mosques, visitors, analytics, notifications, or revenue. Two ready-to-use source files are included:
 
 - `scripts/google-sheets-bootstrap.gs` — paste into Google Sheets → Extensions → Apps Script.
 - `functions/scripts/bootstrap-firestore.ts` — run locally with Firebase Admin credentials.
@@ -43,7 +43,7 @@ export SHEETS_REGISTRY_JSON=/home/user/masjid-connect/sheets-registry.json
 
 npm --prefix functions run bootstrap-firestore
 
-SUPER_ADMIN_EMAIL=owner@example.com \
+SUPER_ADMIN_EMAIL=soobantalhashamsi1@gmail.com \
 npm --prefix functions run bootstrap-admin
 ```
 

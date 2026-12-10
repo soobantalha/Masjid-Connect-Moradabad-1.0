@@ -11,8 +11,8 @@ export function EnvironmentNotice({ compact = false }: { compact?: boolean }) {
     <div className={compact ? "rounded-2xl border border-amber-600/20 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:bg-amber-400/10 dark:text-amber-100" : "border-b border-amber-600/15 bg-amber-50 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100"}>
       <div className={compact ? "flex gap-2.5" : "page-shell flex items-center gap-3 py-2.5 text-xs"}>
         <Info size={15} className="mt-0.5 shrink-0" />
-        <p className="flex-1 leading-5"><strong>Interactive preview:</strong> sample mosque records and local-only workflows are shown until Firebase is configured. Live authentication, publishing and notifications are not represented as operational.</p>
-        {compact && <button onClick={() => setClosed(true)} aria-label="Dismiss preview notice"><X size={14} /></button>}
+        <p className="flex-1 leading-5"><strong>Firebase configuration required:</strong> add the four public Firebase web values and redeploy. Public records and authentication stay disabled until the connection is valid.</p>
+        {compact && <button onClick={() => setClosed(true)} aria-label="Dismiss configuration notice"><X size={14} /></button>}
       </div>
     </div>
   );

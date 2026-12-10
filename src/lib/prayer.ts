@@ -1,5 +1,5 @@
 import { CalculationMethod, Coordinates, Madhab, PrayerTimes } from "adhan";
-import { CITY, getDemoSchedule } from "./data";
+import { CITY } from "./data";
 import type { DailyPrayers, PrayerName } from "./types";
 
 export const PRAYER_ORDER: PrayerName[] = ["fajr", "sunrise", "dhuhr", "asr", "maghrib", "isha"];
@@ -42,8 +42,6 @@ export function calculateMoradabadPrayers(date = new Date(), latitude = CITY.lat
 }
 
 export function getScheduleForMosque(mosqueId: string, date = dateKeyInMoradabad()) {
-  const stored = getDemoSchedule(mosqueId);
-  if (stored) return stored;
   return {
     mosqueId,
     date,

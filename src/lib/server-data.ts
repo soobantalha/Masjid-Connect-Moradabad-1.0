@@ -8,17 +8,9 @@ import type {
   MosqueEvent,
   PrayerSchedule,
 } from "./types";
-import {
-  CITY,
-  DEMO_ANNOUNCEMENTS,
-  DEMO_GLOBAL_EVENTS,
-  DEMO_MOSQUES,
-  DEMO_MOSQUE_EVENTS,
-  getDemoMosque,
-  getDemoSchedule,
-} from "./data";
+import { CITY } from "./data";
 import { calculateMoradabadPrayers, dateFromKey, dateKeyInMoradabad } from "./prayer";
-import { isDemoMode, isFirebaseConfigured, publicFirebaseConfig } from "./env";
+import { isFirebaseConfigured, publicFirebaseConfig } from "./env";
 import {
   announcementSchema,
   globalEventSchema,
@@ -91,7 +83,7 @@ async function listCollection<T extends ZodTypeAny>(
   collection: string,
   schema: T,
 ): Promise<z.infer<T>[]> {
-  if (isDemoMode) return [];
+  if (!isFirebaseConfigured) return [];
   try {
     const result = await firestoreFetch(`${collection}?pageSize=500`);
     const documents = (result?.documents ?? []) as {
@@ -118,7 +110,7 @@ async function getDocument<T extends ZodTypeAny>(
   path: string,
   schema: T,
 ): Promise<z.infer<T> | null> {
-  if (isDemoMode) return null;
+  if (!isFirebaseConfigured) return null;
   try {
     const result = await firestoreFetch(path);
     if (!result?.fields) return null;
@@ -138,7 +130,7 @@ function isCurrentOrUpcoming(date: string, today = dateKeyInMoradabad()) {
 }
 
 export async function getMosques(): Promise<Mosque[]> {
-  if (isDemoMode) return DEMO_MOSQUES;
+  if (!isFirebaseConfigured) return [];
   const mosques = (await listCollection("mosques", mosqueSchema)) as Mosque[];
   return mosques
     .filter((mosque) => mosque.active && mosque.verified)
@@ -146,7 +138,7 @@ export async function getMosques(): Promise<Mosque[]> {
 }
 
 export async function getMosque(id: string): Promise<Mosque | null> {
-  if (isDemoMode) return getDemoMosque(id) ?? null;
+  if (!isFirebaseConfigured) return null;
   const mosque = (await getDocument(
     `mosques/${encodeURIComponent(id)}`,
     mosqueSchema,
@@ -158,15 +150,13 @@ export async function getSchedule(
   mosqueId: string,
   date = dateKeyInMoradabad(),
 ): Promise<PrayerSchedule> {
-  if (isDemoMode) {
-    return (
-      getDemoSchedule(mosqueId) ?? {
-        mosqueId,
-        date,
-        timings: calculateMoradabadPrayers(dateFromKey(date)),
-        source: "calculated-estimate",
-      }
-    );
+  if (!isFirebaseConfigured) {
+    return {
+      mosqueId,
+      date,
+      timings: calculateMoradabadPrayers(dateFromKey(date)),
+      source: "calculated-estimate",
+    };
   }
   const stored = (await getDocument(
     `prayer_times/${encodeURIComponent(`${mosqueId}_${date}`)}`,
@@ -183,14 +173,7 @@ export async function getSchedule(
 }
 
 export async function getMosqueEvents(mosqueId?: string): Promise<MosqueEvent[]> {
-  if (isDemoMode) {
-    return DEMO_MOSQUE_EVENTS.filter(
-      (event) =>
-        event.status === "published" &&
-        (!mosqueId || event.mosqueId === mosqueId) &&
-        isCurrentOrUpcoming(event.date),
-    );
-  }
+  if (!isFirebaseConfigured) return [];
   const events = (await listCollection("mosque_events", mosqueEventSchema)) as MosqueEvent[];
   return events
     .filter(
@@ -203,11 +186,7 @@ export async function getMosqueEvents(mosqueId?: string): Promise<MosqueEvent[]>
 }
 
 export async function getGlobalEvents(): Promise<GlobalEvent[]> {
-  if (isDemoMode) {
-    return DEMO_GLOBAL_EVENTS.filter(
-      (event) => event.status === "published" && isCurrentOrUpcoming(event.date),
-    );
-  }
+  if (!isFirebaseConfigured) return [];
   const events = (await listCollection("global_events", globalEventSchema)) as GlobalEvent[];
   return events
     .filter(
@@ -224,7 +203,7 @@ export async function getAnnouncements(mosqueId?: string): Promise<Announcement[
   const active = (item: Announcement) =>
     (!mosqueId || item.mosqueId === mosqueId) &&
     (!item.expiresAt || new Date(item.expiresAt).getTime() > now);
-  if (isDemoMode) return DEMO_ANNOUNCEMENTS.filter(active);
+  if (!isFirebaseConfigured) return [];
   const announcements = (await listCollection(
     "announcements",
     announcementSchema,
@@ -234,4 +213,3 @@ export async function getAnnouncements(mosqueId?: string): Promise<Announcement[
     .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)));
 }
 
-export { isDemoMode };

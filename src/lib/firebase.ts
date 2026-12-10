@@ -6,11 +6,11 @@ import { getFirestore, type Firestore } from "firebase/firestore";
 import { getFunctions, type Functions } from "firebase/functions";
 import { getMessaging, isSupported, type Messaging } from "firebase/messaging";
 
-import { publicFirebaseConfig, isFirebaseConfigured, isDemoMode, vapidKey } from "./env";
+import { publicFirebaseConfig, isFirebaseConfigured, vapidKey } from "./env";
 
 const firebaseConfig = publicFirebaseConfig;
 
-export { isFirebaseConfigured, isDemoMode };
+export { isFirebaseConfigured };
 
 let app: FirebaseApp | undefined;
 let auth: Auth | undefined;

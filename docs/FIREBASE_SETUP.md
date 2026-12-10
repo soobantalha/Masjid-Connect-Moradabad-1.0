@@ -23,7 +23,6 @@ NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
 NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
 NEXT_PUBLIC_FIREBASE_APP_ID=...
 NEXT_PUBLIC_FIREBASE_VAPID_KEY=...
-NEXT_PUBLIC_ENABLE_DEMO_MODE=false
 NEXT_PUBLIC_SITE_URL=https://your-domain.example
 
 # Server-only. Never prefix with NEXT_PUBLIC_.
@@ -59,7 +58,7 @@ Functions target `asia-south1`. The Firestore query indexes in `firestore.indexe
 ```bash
 cd functions
 GOOGLE_APPLICATION_CREDENTIALS=/secure/service-account.json \
-SUPER_ADMIN_EMAIL=owner@example.com \
+SUPER_ADMIN_EMAIL=soobantalhashamsi1@gmail.com \
 FIREBASE_PROJECT_ID=your-project-id \
 npm run bootstrap-admin
 ```

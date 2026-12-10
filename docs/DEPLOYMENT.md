@@ -21,13 +21,13 @@ Do not add secrets before committing. `.github/workflows/ci.yml` runs web tests/
 
 1. Import the GitHub repository into Vercel.
 2. Keep the project root at the repository root; Next.js is detected automatically.
-3. Add the required public values: all `NEXT_PUBLIC_FIREBASE_*` values, `NEXT_PUBLIC_FIREBASE_VAPID_KEY`, `NEXT_PUBLIC_SITE_URL`, and initially `NEXT_PUBLIC_ENABLE_DEMO_MODE=true`.
+3. Add the required public values: all `NEXT_PUBLIC_FIREBASE_*` values, `NEXT_PUBLIC_FIREBASE_VAPID_KEY` and `NEXT_PUBLIC_SITE_URL`. Demo mode is removed; Firebase must be configured before public records and authentication operate.
 4. Add these **server-only** values in Vercel (never prefix them with `NEXT_PUBLIC_`):
    - `FIREBASE_PROJECT_ID`: the Firebase project ID.
    - `FIREBASE_SERVICE_ACCOUNT_JSON`: the complete service-account JSON as one line. `GOOGLE_SERVICE_ACCOUNT_JSON` is an accepted alternative.
    - `GOOGLE_APPLICATION_CREDENTIALS` only where a file path is available; Vercel normally uses the JSON variable.
    The Next.js server uses these values to verify Super Admin and approved Zimmedar sessions. Without them, `/admin` and `/zimmedar/dashboard` fail closed.
-5. Use separate Preview and Production Firebase projects. Set `NEXT_PUBLIC_ENABLE_DEMO_MODE=false` only after live Firebase reads and authentication are working.
+5. Use separate Vercel Preview and Production Firebase projects. Validate live Firebase reads and authentication before announcing the deployment.
 6. Deploy and add the resulting domain to Firebase Authentication → Settings → Authorised domains.
 7. Configure the production domain (for example `masjidconnectmoradabad.in`) and update `NEXT_PUBLIC_SITE_URL`.
 8. Redeploy after changing any environment variable; Vercel does not apply new values to an existing deployment.
@@ -46,13 +46,13 @@ Follow `docs/FIREBASE_SETUP.md`. Deploy Firestore rules/indexes and bootstrap Su
 
 ## Initial Super Admin login
 
-1. In Firebase Authentication, create the owner's Email/Password user and complete the email-verification link.
+1. In Firebase Authentication, create `soobantalhashamsi1@gmail.com` as the owner's Email/Password user and complete the email-verification link.
 2. Create a Firebase service account with the minimum permissions needed for Admin SDK user management and Firestore access. Store the JSON locally outside Git.
 3. From the repository root, run:
 
 ```bash
 GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/service-account.json \
-SUPER_ADMIN_EMAIL=owner@example.com \
+SUPER_ADMIN_EMAIL=soobantalhashamsi1@gmail.com \
 FIREBASE_PROJECT_ID=your-project-id \
 npm --prefix functions run bootstrap-admin
 ```

@@ -1,7 +1,7 @@
 /**
  * One-time owner bootstrap. Run locally with Application Default Credentials:
  *   GOOGLE_APPLICATION_CREDENTIALS=/secure/path/service-account.json \
- *   SUPER_ADMIN_EMAIL=owner@example.com npm --prefix functions run bootstrap-admin
+ *   SUPER_ADMIN_EMAIL=soobantalhashamsi1@gmail.com npm --prefix functions run bootstrap-admin
  *
  * Never expose this script or service-account credentials through the web app.
  */
@@ -10,8 +10,7 @@ import { getAuth } from "firebase-admin/auth";
 import { getFirestore, FieldValue } from "firebase-admin/firestore";
 
 async function main() {
-  const email = process.env.SUPER_ADMIN_EMAIL;
-  if (!email) throw new Error("Set SUPER_ADMIN_EMAIL to the verified Firebase Auth user that will own Super Admin access.");
+  const email = process.env.SUPER_ADMIN_EMAIL || "soobantalhashamsi1@gmail.com";
   initializeApp({ credential: applicationDefault(), projectId: process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT });
   const auth = getAuth();
   const user = await auth.getUserByEmail(email);

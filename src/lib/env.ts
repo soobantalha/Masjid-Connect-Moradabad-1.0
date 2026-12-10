@@ -14,7 +14,6 @@ const publicEnvSchema = z.object({
   NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID: optionalString,
   NEXT_PUBLIC_FIREBASE_VAPID_KEY: optionalString,
   NEXT_PUBLIC_SITE_URL: z.string().url().optional().catch(undefined),
-  NEXT_PUBLIC_ENABLE_DEMO_MODE: z.enum(["true", "false"]).optional(),
 });
 
 const parsed = publicEnvSchema.safeParse(process.env);
@@ -36,13 +35,16 @@ export const isFirebaseConfigured = Boolean(
     publicFirebaseConfig.appId,
 );
 
-/**
- * Demo data is the safe default for an unconfigured local install. A configured
- * production project must explicitly opt into demo mode; privileged routes
- * still fail closed because they use a separate server-side check.
- */
-export const isDemoMode =
-  !isFirebaseConfigured || process.env.NEXT_PUBLIC_ENABLE_DEMO_MODE === "true";
+export const requiredFirebaseConfig = {
+  NEXT_PUBLIC_FIREBASE_API_KEY: publicFirebaseConfig.apiKey,
+  NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: publicFirebaseConfig.authDomain,
+  NEXT_PUBLIC_FIREBASE_PROJECT_ID: publicFirebaseConfig.projectId,
+  NEXT_PUBLIC_FIREBASE_APP_ID: publicFirebaseConfig.appId,
+} as const;
+
+export const missingFirebaseConfig = Object.entries(requiredFirebaseConfig)
+  .filter(([, value]) => !value)
+  .map(([key]) => key);
 
 export const siteUrl = new URL(
   env.NEXT_PUBLIC_SITE_URL ??

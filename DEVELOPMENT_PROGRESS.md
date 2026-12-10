@@ -6,7 +6,7 @@
 
 ## Current status
 
-The product is now a **web-only, feature-rich responsive application with no native/mobile app and no QR system**. The public website/PWA, Zimmedar portal, Super Admin modules, Firebase backend source, Firestore rules/indexes, Google Sheets automation and web push source are implemented. The mobile Flutter project, QR scanner/code/token flows, QR Firestore rules/indexes/callables, mobile ad controls and Android-only documentation have been removed.
+The product is now a **web-only, feature-rich responsive application with no native/mobile app, no QR system and no demo mode**. The public website/PWA, Zimmedar portal, Super Admin modules, Firebase backend source, Firestore rules/indexes, Google Sheets automation and web push source are implemented. The mobile Flutter project, QR scanner/code/token flows, QR Firestore rules/indexes/callables, mobile ad controls and Android-only documentation have been removed.
 
 The Zimmedar authentication revision remains complete in source: mobile-number OTP login has been removed in favour of Firebase Email/Password and Google Sign-In, with email verification, password reset and manual Super Admin approval. Protected Zimmedar and Super Admin routes use server-side session verification.
 
@@ -17,6 +17,7 @@ External integrations are not operational until the owner configures and deploys
 ## Completed
 
 - Original brand assets, app icons, responsive visitor website/PWA, directory/map, favourites, calculated and verified schedules, monthly/Hijri views, events, announcements, offline cache and notification preferences.
+- Production-only Firebase behaviour: sample mosques, sample schedules, demo admin records, demo query flags and all design-preview entry points have been removed. Missing Firebase configuration now shows an explicit setup notice and privileged routes fail closed.
 - Zimmedar Email/Password registration and login, Google Sign-In, email verification, resend verification and Forgot Password.
 - Private mosque verification request with one request per authenticated user, verified-email enforcement and mandatory Super Admin approval.
 - Zimmedar dashboard access only for active approved accounts whose verified email, server custom claims and private user record all match.
@@ -47,12 +48,12 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 - `npm test`: **27/27 passed** across 4 test files.
 - `npx tsc --noEmit`: **passed**.
-- `npm run build`: **passed** after the advanced hardening pass; 27 static pages plus dynamic admin, Zimmedar and session routes, sitemap and robots were emitted, with no `(dashboard)` route.
+- `npm run build`: **passed** after demo removal; 23 static pages plus dynamic admin, Zimmedar and session routes, sitemap and robots were emitted. No sample mosque routes or `(dashboard)` route remain.
 - `npm --prefix functions run lint`: **passed**.
 - `npm --prefix functions run build`: **passed**.
 - Firestore Emulator authorization suite from the authentication revision: **25/25 passed**. Re-run is required after removing the QR collection rules.
 - Callable authorization checks from the authentication revision: **8/8 passed**.
-- HTTP/UI boundary checks: **passed** for email/Google/password-reset UI, absence of OTP UI, fail-closed `/admin` and `/zimmedar/dashboard`, forged cookie/token denial and clearly labelled demo mode.
+- HTTP/UI boundary checks: **passed** for email/Google/password-reset UI, absence of OTP UI, fail-closed `/admin` and `/zimmedar/dashboard`, forged cookie/token denial and production-only configuration states.
 
 ## Advanced engineering pass
 
@@ -64,6 +65,8 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 - Added HSTS/COOP/nosniff/private-route indexing controls, sitemap, robots, canonical metadata, mosque JSON-LD and route loading/error/not-found states.
 - Removed the remaining Android FCM payload from web-only Cloud Functions.
 
+- Production-only Firebase correction: `NEXT_PUBLIC_ENABLE_DEMO_MODE` is no longer read or documented; missing Firebase configuration no longer produces sample records.
+
 ## Known issues / recent fixes
 
 - Fixed Vercel final-tracing ENOENT for the obsolete `(dashboard)` route-group client-reference manifest by removing the stale route-group directory and keeping the canonical `/admin` page. Build tracing was not disabled and admin functionality was preserved.
@@ -74,10 +77,10 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Next execution step
 
-1. Review and commit the web-only/no-QR, Vercel tracing and advanced hardening changes on the existing `master` branch.
+1. Review and commit the production-only Firebase, demo-removal and earlier web/security fixes on the existing `master` branch.
 2. Create/push the private GitHub repository and import it into Vercel.
 3. Add the public Firebase values and server-only Admin service-account variables to Vercel, then redeploy.
 4. Deploy Firestore rules/indexes and Cloud Functions.
 5. Optionally run the Google Sheets Apps Script bootstrap, then save its registry JSON and run `npm --prefix functions run bootstrap-firestore` with project confirmation.
-6. Bootstrap the owner Super Admin with `npm --prefix functions run bootstrap-admin`, sign out/in and test `/admin/login`.
+6. Create and verify `soobantalhashamsi1@gmail.com` in Firebase Authentication, bootstrap it with `npm --prefix functions run bootstrap-admin`, sign out/in and test `/admin/login`.
 7. Execute the live email/Google/password-reset/approval/suspension/Sheets/security checklist in `docs/TESTING.md`.
