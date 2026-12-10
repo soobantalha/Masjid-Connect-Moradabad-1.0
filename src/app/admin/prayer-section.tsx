@@ -29,27 +29,34 @@ export function PrayerMonitoringSection({ state, notify, audit, call }: SectionP
   const [editing, setEditing] = useState<Mosque | null>(null);
   const [history, setHistory] = useState<Record<string, DailyPrayers[]>>({});
   const [schedules, setSchedules] = useState<Record<string, DailyPrayers>>({});
-  function save(mosque: Mosque, next: DailyPrayers) {
+  async function save(mosque: Mosque, next: DailyPrayers) {
     const old = schedules[mosque.id];
-    setHistory((current) => ({ ...current, [mosque.id]: [old, ...(current[mosque.id] ?? [])].slice(0, 5) }));
-    setSchedules((current) => ({ ...current, [mosque.id]: next }));
-    audit("prayer_times.admin_corrected", "mosque", mosque.id, { timings: old }, { timings: next });
-    call("adminCorrectPrayerTimes", { mosqueId: mosque.id, timings: next });
-    notify(`Timing correction saved for ${mosque.name}; old and new values were added to the audit trail.`);
-    setEditing(null);
+    try {
+      await call("adminCorrectPrayerTimes", { mosqueId: mosque.id, timings: next });
+      setHistory((current) => ({ ...current, [mosque.id]: [old, ...(current[mosque.id] ?? [])].filter(Boolean).slice(0, 5) as DailyPrayers[] }));
+      setSchedules((current) => ({ ...current, [mosque.id]: next }));
+      audit("prayer_times.admin_corrected", "mosque", mosque.id, { timings: old }, { timings: next });
+      notify(`Timing correction published for ${mosque.name}; old and new values were added to the audit trail.`);
+      setEditing(null);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The timing correction could not be published.");
+    }
   }
-  function restore(mosque: Mosque) {
-    const previous = history[mosque.id]?.[0];
-    if (!previous) return notify("No previous timing snapshot is available in this session.");
+  async function restore(mosque: Mosque) {
     const current = schedules[mosque.id];
-    setHistory((items) => ({ ...items, [mosque.id]: [current, ...items[mosque.id].slice(1)] }));
-    setSchedules((items) => ({ ...items, [mosque.id]: previous }));
-    audit("prayer_times.restored", "mosque", mosque.id, { timings: current }, { timings: previous });
-    call("restorePrayerTimes", { mosqueId: mosque.id });
-    notify(`Previous timing snapshot restored for ${mosque.name}.`);
+    try {
+      const result = await call("restorePrayerTimes", { mosqueId: mosque.id }) as { timings?: DailyPrayers };
+      if (!result.timings) throw new Error("The server did not return the restored timings.");
+      setHistory((items) => ({ ...items, [mosque.id]: [current, ...(items[mosque.id] ?? [])].filter(Boolean).slice(0, 5) as DailyPrayers[] }));
+      setSchedules((items) => ({ ...items, [mosque.id]: result.timings! }));
+      audit("prayer_times.restored", "mosque", mosque.id, { timings: current }, { timings: result.timings });
+      notify(`Previous timing snapshot restored for ${mosque.name}.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "No previous timing snapshot could be restored.");
+    }
   }
   return <><PageTitle eyebrow="Reliability operations" title="Prayer monitoring" description="Track freshness, compare old and new values, restore previous snapshots and correct timings with a complete audit trail. Calculated estimates never count as verified mosque updates." />
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{state.mosques.map((mosque) => { const days = 99; const status = monitoringStatus(days, state.settings); const score = reliabilityScore(mosque, days); const current = schedules[mosque.id]; return <article key={mosque.id} className="solid-card rounded-[24px] p-5"><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><span className={cn("h-2 w-2 rounded-full", status.color)} /><h3 className="font-display text-sm font-bold">{mosque.name}</h3></div><p className="mt-1 text-[10px] text-slate-400">{mosque.locality} · {days === 99 ? "No verified update" : `${days} days since update`}</p></div><span className={cn("rounded-full px-2.5 py-1 text-[8px] font-bold", status.pill)}>{status.label}</span></div><div className="mt-5 flex items-end justify-between"><div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Reliability score</p><p className="mt-1 font-display text-3xl font-bold">{score.total}<span className="text-sm text-slate-400">/100</span></p></div><div className="text-right text-[10px] text-slate-400"><p>Verification {score.verification}/25</p><p className="mt-1">Freshness {score.freshness}/30</p></div></div><div className="mt-3 h-1.5 overflow-hidden rounded-full bg-emerald-950/5 dark:bg-white/10"><div className={cn("h-full rounded-full", score.total >= 75 ? "bg-emerald-600" : score.total >= 50 ? "bg-amber-500" : "bg-rose-500")} style={{ width: `${score.total}%` }} /></div>{current && <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-4 text-center"><MiniTime label="Fajr" value={current.fajr.jamaat} /><MiniTime label="Dhuhr" value={current.dhuhr.jamaat} /><MiniTime label="Maghrib" value={current.maghrib.jamaat} /></div>}<div className="mt-4 flex gap-2"><button onClick={() => setEditing(mosque)} className="secondary-button !min-h-9 flex-1 !px-3 !py-2 !text-[10px]"><Edit3 size={12} />Correct timings</button><button onClick={() => restore(mosque)} disabled={!history[mosque.id]?.length} className="icon-button !h-9 !w-9 disabled:opacity-30" aria-label={`Restore previous timings for ${mosque.name}`}><RotateCcw size={13} /></button></div></article>; })}</div>
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">{state.mosques.map((mosque) => { const days = 99; const status = monitoringStatus(days, state.settings); const score = reliabilityScore(mosque, days); const current = schedules[mosque.id]; return <article key={mosque.id} className="solid-card rounded-[24px] p-5"><div className="flex items-start justify-between gap-3"><div><div className="flex items-center gap-2"><span className={cn("h-2 w-2 rounded-full", status.color)} /><h3 className="font-display text-sm font-bold">{mosque.name}</h3></div><p className="mt-1 text-[10px] text-slate-400">{mosque.locality} · {days === 99 ? "No verified update" : `${days} days since update`}</p></div><span className={cn("rounded-full px-2.5 py-1 text-[8px] font-bold", status.pill)}>{status.label}</span></div><div className="mt-5 flex items-end justify-between"><div><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Reliability score</p><p className="mt-1 font-display text-3xl font-bold">{score.total}<span className="text-sm text-slate-400">/100</span></p></div><div className="text-right text-[10px] text-slate-400"><p>Verification {score.verification}/25</p><p className="mt-1">Freshness {score.freshness}/30</p></div></div><div className="mt-3 h-1.5 overflow-hidden rounded-full bg-emerald-950/5 dark:bg-white/10"><div className={cn("h-full rounded-full", score.total >= 75 ? "bg-emerald-600" : score.total >= 50 ? "bg-amber-500" : "bg-rose-500")} style={{ width: `${score.total}%` }} /></div>{current && <div className="mt-4 grid grid-cols-3 gap-2 border-t pt-4 text-center"><MiniTime label="Fajr" value={current.fajr.jamaat} /><MiniTime label="Dhuhr" value={current.dhuhr.jamaat} /><MiniTime label="Maghrib" value={current.maghrib.jamaat} /></div>}<div className="mt-4 flex gap-2"><button onClick={() => setEditing(mosque)} className="secondary-button !min-h-9 flex-1 !px-3 !py-2 !text-[10px]"><Edit3 size={12} />Correct timings</button><button onClick={() => restore(mosque)} disabled={false} className="icon-button !h-9 !w-9 disabled:opacity-30" aria-label={`Restore previous timings for ${mosque.name}`}><RotateCcw size={13} /></button></div></article>; })}</div>
     <div className="mt-6 flex gap-3 rounded-2xl border bg-blue-50 p-4 text-xs leading-5 text-blue-900 dark:bg-blue-400/10 dark:text-blue-100"><CircleAlert size={16} className="mt-0.5 shrink-0" /><p>Thresholds are configurable: reminder after {state.settings.reminderDays} days, warning after {state.settings.warningDays} days and inactive alert after {state.settings.inactiveDays} days. Automatic reminders are scheduled by Cloud Functions in production.</p></div>
     {editing && <TimingCorrection mosque={editing} timings={schedules[editing.id]} onClose={() => setEditing(null)} onSave={(next) => save(editing, next)} />}
   </>;

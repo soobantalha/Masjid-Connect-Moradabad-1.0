@@ -1,31 +1,37 @@
 # Google Sheets Automation
 
-Firebase remains authoritative. Sheets integration runs only in Cloud Functions; no service-account credential is shipped to Next.js browser code.
+Firebase remains authoritative. The primary sync runs in the same-origin Next.js server route `/api/admin/sheets/sync`, so Super Admin reporting does not require a deployed Cloud Function. The older scheduled Cloud Function remains optional for projects that deploy Functions.
 
-## Google Cloud setup
+## Google Cloud and Vercel setup
 
-1. Enable **Google Sheets API** and **Google Drive API** in the same Google Cloud project.
-2. Create a service account with no broad project-owner role.
-3. Create a JSON key for local setup or use workload identity/runtime credentials in production.
-4. Share the destination Drive folder with the service-account email if you want workbooks placed in an existing folder.
-5. Store the complete JSON in `GOOGLE_SERVICE_ACCOUNT_JSON` as a Functions secret, or use Application Default Credentials.
-6. Set `SUPER_ADMIN_BOOTSTRAP_EMAILS` so newly created workbooks can be shared with the owner.
+1. Enable **Google Sheets API** in the Google Cloud project. Enable Drive API only if separate workbooks are created through Drive.
+2. Use the existing Firebase service account or a dedicated least-privilege service account.
+3. Store the complete JSON key in server-only `GOOGLE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_JSON` in Vercel. Never expose it through `NEXT_PUBLIC_` or commit it.
+4. Create a destination Google Sheet and share it with the service account's `client_email` as **Editor**.
+5. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` to that workbook's ID or full URL in Vercel and redeploy.
+6. Alternatively, keep using the private `integration_settings/google_sheets` per-master registry created by the Firestore bootstrap. The sync uses each registered workbook's `Data` tab and falls back to the master workbook for datasets that are not registered.
+
+The Super Admin → Google Sheets panel calls `GET /api/admin/sheets/status` and shows whether credentials and a destination are configured, the service-account email (not the private key), and the latest sync status.
 
 ## Running a sync
 
-A Super Admin calls the Sheets module’s **Synchronize now** button. This invokes `syncGoogleSheets`, validates the `superAdmin` custom claim and starts a server-side sync. `scheduledGoogleSheetsSync` runs daily at 02:30 Asia/Kolkata.
+A Super Admin presses **Synchronize now**. The route verifies the HttpOnly admin session, checks the `superAdmin` custom claim and current Auth user, acquires the `integration_settings/sync_lock` lock, and writes real Firestore records.
 
-A sync lock in `integration_settings/sync_lock` prevents overlapping runs. Each run writes `sheets_sync_logs` with status, spreadsheet IDs, workbook count or error. The queue uses `pending`, `running`, `retry`, `completed` and `failed` states and stops retrying after four failed attempts.
+The sync writes to:
 
-## Master workbooks
+- **One master workbook:** tabs named `MASTER_MASJID`, `ZIMMEDAR_USERS`, `VISITORS`, `PRAYER_LOGS`, `VERIFICATION`, `EVENTS`, `NOTIFICATIONS`, `AUDIT_LOGS`, `MONTHLY_REPORTS`, `MOSQUE_ANALYTICS`, `AD_REVENUE_REPORTS`.
+- **Registered workbooks:** the `Data` tab of each workbook ID in `integration_settings/google_sheets`.
+- **Mosque data:** per-mosque workbook mappings in `mosque_sheets/{mosqueId}` when present, otherwise mosque-specific tabs in the master workbook.
+
+Each run creates a `sheets_sync_logs` record with per-dataset status, row counts, errors, and completion time. The UI shows these real results; missing credentials, an unshared workbook, disabled APIs, and failed writes are surfaced as actionable errors rather than success.
+
+## Master datasets
 
 `MASTER_MASJID`, `ZIMMEDAR_USERS`, `VISITORS`, `PRAYER_LOGS`, `VERIFICATION`, `EVENTS`, `NOTIFICATIONS`, `AUDIT_LOGS`, `MONTHLY_REPORTS`, `MOSQUE_ANALYTICS`, `AD_REVENUE_REPORTS`.
 
-The registry is stored in `integration_settings/google_sheets`. Missing spreadsheets are created through the Sheets API. A `Data` tab is created with explicit headers.
-
 ## Individual mosque workbooks
 
-Every approved/verified mosque is eligible for `MCM_{mosqueId}_{name}`. Its mapping is stored in `mosque_sheets/{mosqueId}` and includes:
+When a `mosque_sheets/{mosqueId}` mapping exists, the sync refreshes:
 
 - Mosque Profile
 - Daily Prayer Timings
@@ -36,23 +42,24 @@ Every approved/verified mosque is eligible for `MCM_{mosqueId}_{name}`. Its mapp
 - Announcements
 - Monthly Reports
 
-Approval queues workbook creation. Timing updates queue a refresh. The full daily sync also reconciles all verified mosque workbooks.
+Without a mapping, the master workbook receives prefixed profile, timing, Jamaat, event, and announcement tabs for each verified mosque. Approval and publishing routes also add real records to `sheets_sync_queue`.
 
 ## Reliability and safety
 
 - Retries use exponential backoff for HTTP 429/500/502/503/504.
-- Spreadsheet IDs are deduplicated through the private registry.
+- A ten-minute sync lock prevents overlapping runs.
 - Formula-looking strings are prefixed to reduce spreadsheet formula injection.
-- Report rows are bounded (typically 5,000 per master) to avoid runaway writes.
-- Errors remain visible in `sheets_sync_logs`; a failed sync must not be treated as successful.
-- Revenue rows remain “not connected” until real AdSense reports are configured.
+- Report rows are bounded to avoid runaway writes.
+- Revenue rows remain “not connected” until real AdSense reporting is configured.
+- No visitor, revenue, mosque, event or announcement rows are fabricated.
 
 ## Manual verification
 
-1. Confirm both APIs are enabled.
-2. Run a development sync.
-3. Check all 11 master IDs in the private registry.
-4. Confirm an approved mosque’s workbook and tab set.
-5. Publish a timing update and confirm the log appears.
-6. Force an API failure and confirm retry/error status.
-7. Confirm no service-account material appears in browser or Git.
+1. Confirm the Sheets API is enabled and the workbook is shared with the service-account email.
+2. Set the master workbook ID in Vercel and redeploy.
+3. Open Super Admin → Google Sheets and check that credential and destination statuses are both positive.
+4. Run **Synchronize now**.
+5. Confirm each master tab has its header row and real Firestore rows, and that mosque-specific tabs/workbooks exist.
+6. Publish a mosque profile change, announcement, event and prayer-time update, rerun sync, and confirm the changed data appears.
+7. Temporarily remove access and confirm the UI reports an actionable permission error and a failed/partial sync log. Restore access afterwards.
+8. Confirm no service-account material appears in browser code, responses, logs or Git.

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => {
   const profileRef = { get: vi.fn() };
+  const mosqueRef = { get: vi.fn() };
   const scheduleRef = { id: "mcm-mbd-test_2026-12-10" };
   const docRef = { id: "generated" };
   const transaction = { get: vi.fn(), set: vi.fn() };
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => {
     collection: vi.fn((name: string) => ({
       doc: vi.fn(() => {
         if (name === "users") return profileRef;
+        if (name === "mosques") return mosqueRef;
         if (name === "prayer_times") return scheduleRef;
         return docRef;
       }),
@@ -25,7 +27,7 @@ const mocks = vi.hoisted(() => {
       customClaims: { role: "zimmedar", mosqueId: "mcm-mbd-test" },
     })),
   };
-  return { auth, db, profileRef, scheduleRef, transaction };
+  return { auth, db, profileRef, mosqueRef, scheduleRef, transaction };
 });
 
 vi.mock("next/headers", () => ({
@@ -66,6 +68,10 @@ describe("server-side prayer-time publication", () => {
     mocks.profileRef.get.mockResolvedValue({
       exists: true,
       data: () => ({ status: "active", role: "zimmedar", emailVerified: true, mosqueId: "mcm-mbd-test" }),
+    });
+    mocks.mosqueRef.get.mockResolvedValue({
+      exists: true,
+      data: () => ({ zimmedarId: "zimmedar-uid" }),
     });
     mocks.transaction.get.mockResolvedValue({ exists: false, data: () => undefined });
   });

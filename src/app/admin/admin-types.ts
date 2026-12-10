@@ -2,7 +2,7 @@ import type { Announcement, AuditEntry, GlobalEvent, Mosque, MosqueEvent, Zimmed
 
 export interface AdminNotification { id: string; title: string; target: string; audience: string; status: "draft" | "sent" | "failed"; createdAt: string; delivered?: number }
 
-export type AdminTab = "overview" | "mosques" | "zimmedars" | "prayers" | "events" | "notifications" | "analytics" | "sheets" | "ads" | "security" | "settings";
+export type AdminTab = "overview" | "mosques" | "zimmedars" | "prayers" | "events" | "announcements" | "notifications" | "analytics" | "sheets" | "ads" | "security" | "settings";
 
 export interface AdminState {
   mosques: Mosque[];

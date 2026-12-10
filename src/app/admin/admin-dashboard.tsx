@@ -2,8 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
-import { httpsCallable } from "firebase/functions";
-import { collection, doc, getDoc, getDocs, limit, orderBy, query as firestoreQuery } from "firebase/firestore";
 import { useMemo, useEffect, useState } from "react";
 import {
   Activity, ArrowLeft, BadgeCheck, BarChart3, Bell, Building2, CalendarDays, ChevronRight,
@@ -12,7 +10,7 @@ import {
   SlidersHorizontal, Sparkles, UserCog, Users, X, Zap,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
-import { auth, db, functions, isFirebaseConfigured } from "@/lib/firebase";
+import { auth, isFirebaseConfigured } from "@/lib/firebase";
 import type { AdminState, AdminTab } from "./admin-types";
 import { AdminSection } from "./admin-sections";
 import { cn } from "@/lib/utils";
@@ -22,6 +20,7 @@ const nav: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: "zimmedars", label: "Zimmedar verification", icon: UserCog },
   { id: "prayers", label: "Prayer monitoring", icon: MonitorCheck },
   { id: "events", label: "Events", icon: CalendarDays },
+  { id: "announcements", label: "Announcements", icon: Megaphone },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "sheets", label: "Google Sheets", icon: FileSpreadsheet },
@@ -36,6 +35,7 @@ export default function SuperAdminDashboard() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState("");
+  const [toastError, setToastError] = useState(false);
   const [state, setState] = useState<AdminState>({
     mosques: [],
     requests: [],
@@ -48,50 +48,49 @@ export default function SuperAdminDashboard() {
   });
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !db) return;
     let active = true;
     async function loadProductionData() {
       try {
-        const [mosqueSnap, requestSnap, mosqueEventSnap, globalEventSnap, announcementSnap, notificationSnap, auditSnap, settingsSnap] = await Promise.all([
-          getDocs(firestoreQuery(collection(db!, "mosques"), orderBy("name"))),
-          getDocs(firestoreQuery(collection(db!, "zimmedar_requests"), orderBy("createdAt", "desc"), limit(200))),
-          getDocs(firestoreQuery(collection(db!, "mosque_events"), orderBy("date", "desc"), limit(200))),
-          getDocs(firestoreQuery(collection(db!, "global_events"), orderBy("date", "desc"), limit(200))),
-          getDocs(firestoreQuery(collection(db!, "announcements"), orderBy("publishedAt", "desc"), limit(200))),
-          getDocs(firestoreQuery(collection(db!, "notification_logs"), orderBy("createdAt", "desc"), limit(200))),
-          getDocs(firestoreQuery(collection(db!, "audit_logs"), orderBy("createdAt", "desc"), limit(300))),
-          getDoc(doc(db!, "admin_settings", "global")),
-        ]);
+        const response = await fetch("/api/admin/data", { credentials: "same-origin", cache: "no-store" });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(typeof result.error === "string" ? result.error : "Super Admin records could not be loaded.");
+        }
         if (!active) return;
-        const mapDocs = (snap: typeof mosqueSnap) => snap.docs.map((item) => ({ id: item.id, ...serializeFirestore(item.data()) })) as never[];
         setState((current) => ({
           ...current,
-          mosques: mapDocs(mosqueSnap),
-          requests: mapDocs(requestSnap),
-          mosqueEvents: mapDocs(mosqueEventSnap),
-          globalEvents: mapDocs(globalEventSnap),
-          announcements: mapDocs(announcementSnap),
-          notifications: mapDocs(notificationSnap),
-          audit: mapDocs(auditSnap),
-          settings: settingsSnap.exists() ? { ...current.settings, ...serializeFirestore(settingsSnap.data()) } : current.settings,
+          mosques: Array.isArray(result.mosques) ? result.mosques : [],
+          requests: Array.isArray(result.requests) ? result.requests : [],
+          mosqueEvents: Array.isArray(result.mosqueEvents) ? result.mosqueEvents : [],
+          globalEvents: Array.isArray(result.globalEvents) ? result.globalEvents : [],
+          announcements: Array.isArray(result.announcements) ? result.announcements : [],
+          notifications: Array.isArray(result.notifications) ? result.notifications : [],
+          audit: Array.isArray(result.audit) ? result.audit : [],
+          settings: { ...current.settings, ...(result.settings ?? {}) },
         }));
+        const failed = Object.keys(result.errors ?? {});
+        if (failed.length) notify(`Some records could not be loaded: ${failed.join(", ")}.`);
       } catch (error) {
         console.error("Unable to load Super Admin data", error);
-        if (active) notify("Some live records could not be loaded. Check Firestore rules, indexes and administrator claims.");
+        if (active) notify(error instanceof Error ? error.message : "Super Admin records could not be loaded.");
       }
     }
     loadProductionData();
     return () => { active = false; };
   }, []);
 
-  function notify(message: string) { setToast(message); setTimeout(() => setToast(""), 5000); }
+  function notify(message: string) {
+    setToast(message);
+    setToastError(/could not|failed|not be|did not|denied|required|unavailable|invalid|no previous/i.test(message));
+    setTimeout(() => setToast(""), 6000);
+  }
   function audit(action: string, targetType: string, targetId: string, oldValues?: Record<string, unknown>, newValues?: Record<string, unknown>) {
     setState((current) => ({ ...current, audit: [{ id: crypto.randomUUID(), actorId: "super-admin", action, targetType, targetId, oldValues, newValues, createdAt: new Date().toISOString() }, ...current.audit] }));
   }
   async function call(name: string, payload: Record<string, unknown>) {
-    // Core Zimmedar administration runs through verified Next.js server
-    // routes so approval does not depend on Cloud Functions billing/deployment.
-    const action = name === "reviewZimmedar"
+    // Core administration runs through verified same-origin Next.js routes so
+    // publishing does not depend on Cloud Functions billing/deployment.
+    const zimmedarAction = name === "reviewZimmedar"
       ? { action: "review", ...payload }
       : name === "setZimmedarAccountStatus"
         ? { action: "setStatus", ...payload }
@@ -100,22 +99,104 @@ export default function SuperAdminDashboard() {
           : name === "sendReviewMessage"
             ? { action: "message", ...payload }
             : null;
-    if (action) {
+    if (zimmedarAction) {
       const response = await fetch("/api/admin/zimmedar-actions", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(action),
+        body: JSON.stringify(zimmedarAction),
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "The administrator action failed.");
       return result;
     }
-    if (!functions) return false;
-    const callable = httpsCallable(functions, name);
-    const result = await callable(payload);
-    return result.data ?? true;
+
+    const mosque = payload.mosque as Record<string, unknown> | undefined;
+    const event = payload.event as Record<string, unknown> | undefined;
+    const settings = payload.settings as Record<string, unknown> | undefined;
+    const adminActions: Record<string, Record<string, unknown>> = {
+      saveMosque: {
+        action: "saveMosque",
+        mosque: mosque && {
+          id: mosque.id,
+          name: mosque.name,
+          address: mosque.address,
+          locality: mosque.locality,
+          city: mosque.city,
+          state: mosque.state,
+          postalCode: mosque.postalCode ?? null,
+          phone: mosque.phone ?? null,
+          latitude: mosque.latitude ?? null,
+          longitude: mosque.longitude ?? null,
+          googleMapsUrl: mosque.googleMapsUrl ?? null,
+          verified: mosque.verified,
+          active: mosque.active,
+          facilities: mosque.facilities ?? [],
+        },
+      },
+      deleteMosque: { action: "deleteMosque", mosqueId: payload.mosqueId },
+      moderateMosqueEvent: { action: "moderateMosqueEvent", eventId: payload.eventId, status: payload.status },
+      deleteMosqueEvent: { action: "deleteMosqueEvent", eventId: payload.eventId },
+      saveGlobalEvent: {
+        action: "saveGlobalEvent",
+        event: event && {
+          id: event.id,
+          title: event.title,
+          description: event.description,
+          date: event.date,
+          startTime: event.startTime,
+          endTime: event.endTime,
+          venue: event.venue,
+          status: event.status,
+        },
+      },
+      deleteGlobalEvent: { action: "deleteGlobalEvent", eventId: payload.eventId },
+      adminCorrectPrayerTimes: { action: "adminCorrectPrayerTimes", mosqueId: payload.mosqueId, timings: payload.timings },
+      restorePrayerTimes: { action: "restorePrayerTimes", mosqueId: payload.mosqueId },
+      updateAdminSettings: {
+        action: "updateAdminSettings",
+        settings: settings && {
+          reminderDays: settings.reminderDays,
+          warningDays: settings.warningDays,
+          inactiveDays: settings.inactiveDays,
+          reliabilityWeights: settings.reliabilityWeights && (() => {
+            const weights = settings.reliabilityWeights as Record<string, unknown>;
+            return {
+              verification: weights.verification,
+              freshness: weights.freshness,
+              activity: weights.activity,
+              completeness: weights.completeness,
+              events: weights.events,
+            };
+          })(),
+          calculationMethod: settings.calculationMethod,
+          asrMethod: settings.asrMethod,
+          adsWeb: settings.adsWeb,
+          testAds: settings.testAds,
+        },
+      },
+      updateAdSettings: { action: "updateAdSettings", adsWeb: payload.adsWeb, testAds: payload.testAds },
+      saveAnnouncement: { action: "saveAnnouncement", announcement: payload.announcement },
+      setAnnouncementStatus: { action: "setAnnouncementStatus", announcementId: payload.announcementId, status: payload.status },
+      deleteAnnouncement: { action: "deleteAnnouncement", announcementId: payload.announcementId },
+      sendAdminNotification: { action: "sendAdminNotification", ...payload },
+    };
+    const adminAction = adminActions[name];
+    if (!adminAction) throw new Error(`${name} is not available on this deployment.`);
+    const response = await fetch("/api/admin/publish", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(adminAction),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (response.status === 404) {
+      throw new Error("The publishing service is not present on this deployment. Deploy the latest source and try again.");
+    }
+    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "The administrator action failed.");
+    return result;
   }
+
   async function logout() {
     await fetch("/api/admin/session", { method: "DELETE" }).catch(() => undefined);
     if (auth) await signOut(auth);
@@ -140,14 +221,8 @@ export default function SuperAdminDashboard() {
     </aside>
     {menuOpen && <button className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
     <div className="lg:pl-[270px]"><header className="sticky top-0 z-30 flex h-[74px] items-center gap-4 border-b bg-white/85 px-4 backdrop-blur-xl dark:bg-[#0b241e]/85 sm:px-6"><button className="icon-button lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={18} /></button><div className="relative max-w-xl flex-1"><Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} className="h-11 w-full rounded-full border bg-emerald-950/[.025] pl-10 pr-4 text-xs outline-none focus:border-champagne dark:bg-white/5" placeholder="Search mosque, Mosque ID, Zimmedar, email or mobile…" />{query && <button onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}{query && <div className="absolute left-0 right-0 top-13 z-50 mt-2 overflow-hidden rounded-2xl border bg-white shadow-2xl dark:bg-emerald-950"><div className="border-b px-4 py-2.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">Global search</div>{searchResults.length ? searchResults.map((result, index) => <button key={`${result.type}-${index}`} onClick={() => { setTab(result.tab); setQuery(""); }} className="flex w-full items-center gap-3 border-b px-4 py-3 text-left last:border-0 hover:bg-emerald-950/[.025] dark:hover:bg-white/5"><span className="rounded-lg bg-emerald-950/5 px-2 py-1 text-[9px] font-bold text-emerald-800 dark:bg-white/5 dark:text-champagne">{result.type}</span><span className="min-w-0 flex-1"><span className="block truncate text-xs font-bold">{result.title}</span><span className="mt-0.5 block truncate text-[10px] text-slate-400">{result.subtitle}</span></span><ChevronRight size={14} className="text-slate-300" /></button>) : <p className="p-5 text-center text-xs text-slate-400">No matching records.</p>}</div>}</div><div className="ml-auto flex items-center gap-3"><span className={cn("hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[9px] font-bold sm:inline-flex", isFirebaseConfigured ? "border-emerald-600/20 bg-emerald-50 text-emerald-800" : "border-amber-500/20 bg-amber-50 text-amber-800")}><span className={cn("h-1.5 w-1.5 rounded-full", isFirebaseConfigured ? "bg-emerald-600" : "bg-amber-500")} />{isFirebaseConfigured ? "Firebase connected" : "Configuration required"}</span><div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-950 text-xs font-bold text-champagne dark:bg-champagne dark:text-emerald-950">ST</div></div></header>
-      <main className="p-4 sm:p-6 lg:p-8"><div className="mx-auto max-w-[1500px]">{!isFirebaseConfigured && <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><CircleAlert size={17} className="mt-0.5 shrink-0" /><p><strong>Firebase is not configured.</strong> Add the required public Firebase environment values and redeploy. Live records and privileged actions remain unavailable.</p></div>}{toast && <div className="mb-6 flex items-center gap-2 rounded-2xl border border-emerald-600/20 bg-emerald-50 p-4 text-xs font-semibold text-emerald-900"><BadgeCheck size={16} />{toast}</div>}<AdminSection tab={tab} state={state} setState={setState} notify={notify} audit={audit} call={call} setTab={setTab} /></div></main>
+      <main className="p-4 sm:p-6 lg:p-8"><div className="mx-auto max-w-[1500px]">{!isFirebaseConfigured && <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><CircleAlert size={17} className="mt-0.5 shrink-0" /><p><strong>Firebase is not configured.</strong> Add the required public Firebase environment values and redeploy. Live records and privileged actions remain unavailable.</p></div>}{toast && <div className={cn("mb-6 flex items-center gap-2 rounded-2xl border p-4 text-xs font-semibold", toastError ? "border-rose-500/20 bg-rose-50 text-rose-900" : "border-emerald-600/20 bg-emerald-50 text-emerald-900")}>{toastError ? <CircleAlert size={16} /> : <BadgeCheck size={16} />}{toast}</div>}<AdminSection tab={tab} state={state} setState={setState} notify={notify} audit={audit} call={call} setTab={setTab} /></div></main>
     </div>
   </div>;
 }
 
-function serializeFirestore(value: unknown): any {
-  if (!value || typeof value !== "object") return value;
-  if ("toDate" in value && typeof value.toDate === "function") return value.toDate().toISOString();
-  if (Array.isArray(value)) return value.map(serializeFirestore);
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, serializeFirestore(item)]));
-}

@@ -7,6 +7,8 @@ import { SectionHeading } from "@/components/notices";
 import { AddToCalendar } from "@/components/add-to-calendar";
 import { AdSlot } from "@/components/ad-slot";
 
+export const revalidate = 60;
+
 export const metadata: Metadata = { title: "Community Events", description: "Mosque programmes and city-wide community events in Moradabad." };
 
 export default async function EventsPage() {

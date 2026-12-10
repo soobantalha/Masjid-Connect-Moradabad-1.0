@@ -22,21 +22,25 @@ export default async function ZimmedarDashboardLayout({ children }: { children: 
   try {
     const decoded = await auth.verifySessionCookie(session, true);
     const user = await auth.getUser(decoded.uid);
-    const profileSnap = await db.collection("users").doc(user.uid).get();
-    const profile = profileSnap.data();
     const claims = user.customClaims ?? {};
     const mosqueId = claims.mosqueId;
+    if (user.disabled || !user.emailVerified || claims.role !== "zimmedar" || typeof mosqueId !== "string") {
+      redirect("/zimmedar/login?denied=1");
+    }
+    const [profileSnap, mosqueSnap] = await Promise.all([
+      db.collection("users").doc(user.uid).get(),
+      db.collection("mosques").doc(mosqueId).get(),
+    ]);
+    const profile = profileSnap.data();
 
     if (
-      user.disabled ||
-      !user.emailVerified ||
-      claims.role !== "zimmedar" ||
-      typeof mosqueId !== "string" ||
       !profileSnap.exists ||
       profile?.status !== "active" ||
       profile?.role !== "zimmedar" ||
       profile?.emailVerified !== true ||
-      profile?.mosqueId !== mosqueId
+      profile?.mosqueId !== mosqueId ||
+      !mosqueSnap.exists ||
+      mosqueSnap.data()?.zimmedarId !== user.uid
     ) {
       redirect("/zimmedar/login?denied=1");
     }

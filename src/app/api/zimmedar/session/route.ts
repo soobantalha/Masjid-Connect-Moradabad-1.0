@@ -39,21 +39,28 @@ export async function POST(request: Request) {
   try {
     const decoded = await auth.verifyIdToken(body.data.idToken, true);
     const user = await auth.getUser(decoded.uid);
-    const profileSnap = await db.collection("users").doc(user.uid).get();
-    const profile = profileSnap.data();
     const claims = user.customClaims ?? {};
     const mosqueId = claims.mosqueId;
+    if (user.disabled || !user.emailVerified || claims.role !== "zimmedar" || typeof mosqueId !== "string") {
+      return jsonResponse(
+        { error: "This account does not have approved, active Zimmedar access." },
+        { status: 403 },
+      );
+    }
+    const [profileSnap, mosqueSnap] = await Promise.all([
+      db.collection("users").doc(user.uid).get(),
+      db.collection("mosques").doc(mosqueId).get(),
+    ]);
+    const profile = profileSnap.data();
 
     if (
-      user.disabled ||
-      !user.emailVerified ||
-      claims.role !== "zimmedar" ||
-      typeof mosqueId !== "string" ||
       !profileSnap.exists ||
       profile?.status !== "active" ||
       profile?.role !== "zimmedar" ||
       profile?.emailVerified !== true ||
-      profile?.mosqueId !== mosqueId
+      profile?.mosqueId !== mosqueId ||
+      !mosqueSnap.exists ||
+      mosqueSnap.data()?.zimmedarId !== user.uid
     ) {
       return jsonResponse(
         { error: "This account does not have approved, active Zimmedar access." },

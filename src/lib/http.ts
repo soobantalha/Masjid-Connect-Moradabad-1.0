@@ -39,12 +39,47 @@ export async function readJsonBody<T extends z.ZodTypeAny>(
     }
     const parsed = schema.safeParse(JSON.parse(raw));
     if (!parsed.success) {
-      return { success: false, response: jsonResponse({ error: "Invalid request payload." }, { status: 400 }) };
+      const issue = parsed.error.issues[0];
+      const field = issue?.path.length ? `${issue.path.join(".")}: ` : "";
+      return {
+        success: false,
+        response: jsonResponse(
+          { error: `${field}${issue?.message ?? "Invalid request payload."}` },
+          { status: 400 },
+        ),
+      };
     }
     return { success: true, data: parsed.data };
   } catch {
     return { success: false, response: jsonResponse({ error: "Invalid JSON request." }, { status: 400 }) };
   }
+}
+
+/**
+ * Converts infrastructure failures into actionable, non-secret messages for
+ * privileged operators. Unknown provider details stay in server logs.
+ */
+export function serverErrorMessage(error: unknown, fallback: string) {
+  const code = typeof error === "object" && error && "code" in error
+    ? String((error as { code?: unknown }).code ?? "")
+    : "";
+  const message = error instanceof Error ? error.message : "";
+  if (/permission[-_ ]denied|insufficient permissions|PERMISSION_DENIED/i.test(`${code} ${message}`)) {
+    return "Firestore denied the server operation. Confirm the Vercel service account belongs to this Firebase project and has the Cloud Datastore User role.";
+  }
+  if (/unauthenticated|invalid.*credential|UNAUTHENTICATED/i.test(`${code} ${message}`)) {
+    return "The server credential could not be authenticated. Check FIREBASE_SERVICE_ACCOUNT_JSON in Vercel and redeploy.";
+  }
+  if (/not[-_ ]found|NOT_FOUND/i.test(`${code} ${message}`) && /database|firestore/i.test(message)) {
+    return "The Firestore database was not found. Confirm the Firebase project ID and create the default Firestore database.";
+  }
+  if (/requires an index|failed-precondition|FAILED_PRECONDITION/i.test(`${code} ${message}`)) {
+    return "Firestore needs an index for this query. Deploy the supplied firestore.indexes.json and try again.";
+  }
+  if (/quota|RESOURCE_EXHAUSTED/i.test(`${code} ${message}`)) {
+    return "The Firebase or Google API quota was exhausted. Try again later or review the project quota.";
+  }
+  return code && code !== "unknown" ? `${fallback} Server code: ${code}.` : fallback;
 }
 
 export const sessionCookieOptions = (maxAge: number) => ({

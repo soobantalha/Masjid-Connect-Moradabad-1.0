@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, BadgeCheck, Bell, CalendarDays, ChevronRight, Clock3, MapPin, Navigation, ShieldCheck, Sparkles } from "lucide-react";
-import { getAnnouncements, getMosqueEvents, getMosques, getSchedule } from "@/lib/server-data";
+import { getAnnouncements, getCityAnnouncements, getMosqueEvents, getMosques, getSchedule } from "@/lib/server-data";
 import { EnvironmentNotice, PrivacyNote, SectionHeading } from "@/components/notices";
 import { NextPrayerCard, PrayerTimesPanel, QuickActions } from "@/components/prayer";
 import { MosqueCard } from "@/components/mosque-card";
@@ -8,13 +8,25 @@ import { InstallPrompt } from "@/components/install-prompt";
 import { AdSlot } from "@/components/ad-slot";
 import { BrandMark } from "@/components/logo";
 
+export const revalidate = 60;
+
 export default async function HomePage() {
   const mosques = await getMosques();
   const featured = mosques[0];
   if (!featured) {
-    return <><EnvironmentNotice /><div className="page-shell py-24 text-center"><p className="eyebrow">Network setup</p><h1 className="mt-3 font-display text-4xl font-bold">No verified mosques are published yet.</h1><p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-slate-500">Approved mosque records will appear here after Super Admin verification. Zimmedar applicants can submit a request for independent review.</p><Link href="/zimmedar/register" className="primary-button mt-7">Request Zimmedar verification</Link></div></>;
+    const cityAnnouncements = await getCityAnnouncements();
+    return <><EnvironmentNotice /><div className="page-shell py-24 text-center"><p className="eyebrow">Network setup</p><h1 className="mt-3 font-display text-4xl font-bold">No verified mosques are published yet.</h1><p className="mx-auto mt-4 max-w-lg text-sm leading-7 text-slate-500">Approved mosque records will appear here after Super Admin verification. Zimmedar applicants can submit a request for independent review.</p><Link href="/zimmedar/register" className="primary-button mt-7">Request Zimmedar verification</Link></div>
+      {cityAnnouncements.length > 0 && <section className="page-shell pb-20"><SectionHeading eyebrow="City announcements" title="Updates for Moradabad" /><div className="grid gap-4 md:grid-cols-2">{cityAnnouncements.slice(0, 4).map((announcement) => <article key={announcement.id} className="solid-card rounded-[24px] p-6"><p className="eyebrow">{announcement.priority} · {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(announcement.publishedAt))}</p><h2 className="mt-3 font-display text-xl font-bold">{announcement.title}</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-500">{announcement.body}</p></article>)}</div></section>}
+    </>;
   }
-  const [schedule, announcements, mosqueEvents] = await Promise.all([getSchedule(featured.id), getAnnouncements(featured.id), getMosqueEvents(featured.id)]);
+  const [schedule, announcements, cityAnnouncements, mosqueEvents] = await Promise.all([
+    getSchedule(featured.id),
+    getAnnouncements(featured.id),
+    getCityAnnouncements(),
+    getMosqueEvents(featured.id),
+  ]);
+  const latestAnnouncement = [...announcements, ...cityAnnouncements]
+    .sort((a, b) => String(b.publishedAt).localeCompare(String(a.publishedAt)))[0];
   return (
     <>
       <EnvironmentNotice />
@@ -36,8 +48,16 @@ export default async function HomePage() {
 
       <section className="page-shell mt-16 sm:mt-20">
         <SectionHeading eyebrow="Your daily companion" title="One place for every prayer" description="A clear distinction between calculated Azaan estimates and congregation times published by a verified mosque." action={<Link href={`/mosques/${featured.id}`} className="secondary-button hidden !min-h-10 !px-4 !text-xs sm:inline-flex">Full timetable<ChevronRight size={14} /></Link>} />
-        <div className="grid gap-6 lg:grid-cols-[1.15fr_.85fr]"><PrayerTimesPanel timings={schedule.timings} source={schedule.source} mosqueName={featured.name} /><div className="space-y-5"><div className="solid-card rounded-[28px] p-6"><div className="flex items-start gap-4"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-champagne/20 text-champagne-dark"><Bell size={19} /></div><div><p className="eyebrow">Latest announcement</p><h3 className="mt-2 font-display text-lg font-bold">{announcements[0]?.title ?? "No new announcements"}</h3><p className="mt-2 text-sm leading-6 text-slate-500">{announcements[0]?.body ?? "This mosque has not published an announcement yet."}</p></div></div></div><PrivacyNote /><div className="glass-card rounded-[28px] p-6"><p className="eyebrow">Community this week</p>{mosqueEvents.slice(0, 2).map((event) => <div key={event.id} className="mt-4"><div className="flex gap-4"><div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-emerald-950 text-white dark:bg-champagne dark:text-emerald-950"><span className="text-lg font-bold leading-none">{new Date(`${event.date}T12:00:00`).getDate()}</span><span className="mt-1 text-[9px] uppercase tracking-wider">{new Intl.DateTimeFormat("en", { month: "short" }).format(new Date(`${event.date}T12:00:00`))}</span></div><div><h3 className="font-bold leading-snug">{event.title}</h3><p className="mt-1 text-xs text-slate-500">{event.startTime} · {event.venue}</p></div></div></div>)}<Link href="/events" className="mt-5 inline-flex items-center gap-1 text-xs font-bold text-emerald-800 dark:text-champagne">Explore events<ArrowRight size={13} /></Link></div></div></div>
+        <div className="grid gap-6 lg:grid-cols-[1.15fr_.85fr]"><PrayerTimesPanel timings={schedule.timings} source={schedule.source} mosqueName={featured.name} /><div className="space-y-5"><div className="solid-card rounded-[28px] p-6"><div className="flex items-start gap-4"><div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-champagne/20 text-champagne-dark"><Bell size={19} /></div><div><p className="eyebrow">{latestAnnouncement ? (latestAnnouncement.mosqueId ? `Latest mosque announcement · ${featured.name}` : "City announcement · Moradabad") : "Latest announcement"}</p><h3 className="mt-2 font-display text-lg font-bold">{latestAnnouncement?.title ?? "No new announcements"}</h3><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-500">{latestAnnouncement?.body ?? "This mosque has not published an announcement yet."}</p></div></div></div><PrivacyNote /><div className="glass-card rounded-[28px] p-6"><p className="eyebrow">Community this week</p>{mosqueEvents.slice(0, 2).map((event) => <div key={event.id} className="mt-4"><div className="flex gap-4"><div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-emerald-950 text-white dark:bg-champagne dark:text-emerald-950"><span className="text-lg font-bold leading-none">{new Date(`${event.date}T12:00:00`).getDate()}</span><span className="mt-1 text-[9px] uppercase tracking-wider">{new Intl.DateTimeFormat("en", { month: "short" }).format(new Date(`${event.date}T12:00:00`))}</span></div><div><h3 className="font-bold leading-snug">{event.title}</h3><p className="mt-1 text-xs text-slate-500">{event.startTime} · {event.venue}</p></div></div></div>)}<Link href="/events" className="mt-5 inline-flex items-center gap-1 text-xs font-bold text-emerald-800 dark:text-champagne">Explore events<ArrowRight size={13} /></Link></div></div></div>
       </section>
+
+      {(cityAnnouncements.length > 0 || announcements.length > 0) && <section className="page-shell mt-16 sm:mt-20">
+        <SectionHeading eyebrow="Verified updates" title="Announcements" description="Mosque notices and city-wide updates are published separately and shown with their real publication status." />
+        <div className="grid gap-6 lg:grid-cols-2">
+          {cityAnnouncements.length > 0 && <div><div className="mb-4 flex items-center gap-2"><Bell size={16} className="text-champagne-dark" /><h3 className="font-display text-lg font-bold">City-wide · Moradabad</h3></div><div className="space-y-4">{cityAnnouncements.slice(0, 4).map((announcement) => <article key={announcement.id} className="solid-card rounded-[24px] p-6"><div className="flex items-center justify-between gap-3"><span className="pill border-champagne/40 bg-champagne/10 text-champagne-dark">{announcement.priority}</span><time className="text-[10px] text-slate-400">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(announcement.publishedAt))}</time></div><h4 className="mt-4 font-display text-lg font-bold">{announcement.title}</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-500">{announcement.body}</p></article>)}</div></div>}
+          {announcements.length > 0 && <div><div className="mb-4 flex items-center gap-2"><MapPin size={16} className="text-emerald-700 dark:text-champagne" /><h3 className="font-display text-lg font-bold">{featured.name}</h3></div><div className="space-y-4">{announcements.slice(0, 4).map((announcement) => <article key={announcement.id} className="solid-card rounded-[24px] border-l-4 border-l-champagne p-6"><div className="flex items-center justify-between gap-3"><span className="pill">{announcement.priority}</span><time className="text-[10px] text-slate-400">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(announcement.publishedAt))}</time></div><h4 className="mt-4 font-display text-lg font-bold">{announcement.title}</h4><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-500">{announcement.body}</p></article>)}</div></div>}
+        </div>
+      </section>}
 
       <section className="page-shell mt-16 sm:mt-20"><SectionHeading eyebrow="Across Moradabad" title="Discover mosques near you" description="Browse by locality, view the map and save the mosque you visit most." action={<Link href="/mosques" className="secondary-button hidden !min-h-10 !px-4 !text-xs sm:inline-flex">View all<ArrowRight size={14} /></Link>} /><div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">{mosques.slice(0, 3).map((mosque) => <MosqueCard key={mosque.id} mosque={mosque} />)}</div></section>
 

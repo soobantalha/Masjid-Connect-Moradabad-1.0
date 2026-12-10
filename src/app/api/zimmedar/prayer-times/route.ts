@@ -1,62 +1,19 @@
-import { cookies } from "next/headers";
 import { FieldValue } from "firebase-admin/firestore";
-import {
-  getFirebaseAdminAuth,
-  getFirebaseAdminDb,
-  ZIMMEDAR_SESSION_COOKIE,
-} from "@/lib/firebase-admin";
-import { isTrustedMutation, jsonResponse, readJsonBody } from "@/lib/http";
+import { AccessError, requireActiveZimmedarAccess } from "@/lib/privileged-auth";
+import { isTrustedMutation, jsonResponse, readJsonBody, serverErrorMessage } from "@/lib/http";
 import { dateKeyInMoradabad } from "@/lib/prayer";
+import { refreshPublicPages } from "@/lib/revalidation";
 import { zimmedarPrayerTimesSchema } from "@/lib/schemas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-class PrayerError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-  }
-}
-
 export async function POST(request: Request) {
   if (!isTrustedMutation(request)) {
     return jsonResponse({ error: "Cross-origin requests are not allowed." }, { status: 403 });
   }
-  const auth = getFirebaseAdminAuth();
-  const db = getFirebaseAdminDb();
-  if (!auth || !db) {
-    return jsonResponse({ error: "Server-side Zimmedar verification is not configured." }, { status: 503 });
-  }
-
   try {
-    const session = (await cookies()).get(ZIMMEDAR_SESSION_COOKIE)?.value;
-    if (!session) throw new PrayerError("Sign in again before publishing prayer times.", 401);
-    const user = await auth.verifySessionCookie(session, true)
-      .then(async (decoded) => auth.getUser(decoded.uid))
-      .catch(() => null);
-    if (!user) throw new PrayerError("Your Zimmedar session has expired. Sign in again.", 401);
-    const mosqueId = user.customClaims?.mosqueId;
-    if (
-      user.disabled ||
-      !user.emailVerified ||
-      user.customClaims?.role !== "zimmedar" ||
-      typeof mosqueId !== "string"
-    ) {
-      throw new PrayerError("Verified Zimmedar access is required.", 403);
-    }
-
-    const profile = await db.collection("users").doc(user.uid).get();
-    const data = profile.data();
-    if (
-      !profile.exists ||
-      data?.status !== "active" ||
-      data?.role !== "zimmedar" ||
-      data?.emailVerified !== true ||
-      data?.mosqueId !== mosqueId
-    ) {
-      throw new PrayerError("This Zimmedar account is not active for the assigned mosque.", 403);
-    }
-
+    const { uid, mosqueId, db } = await requireActiveZimmedarAccess();
     const body = await readJsonBody(request, zimmedarPrayerTimesSchema);
     if (!body.success) return body.response;
 
@@ -76,7 +33,7 @@ export async function POST(request: Request) {
         date,
         timings,
         source: "mosque-verified",
-        updatedBy: user.uid,
+        updatedBy: uid,
         updatedByType: "zimmedar",
         updatedAt: FieldValue.serverTimestamp(),
         createdAt: existing.exists ? existing.data()?.createdAt ?? FieldValue.serverTimestamp() : FieldValue.serverTimestamp(),
@@ -86,7 +43,7 @@ export async function POST(request: Request) {
         date,
         oldValues,
         newValues: timings,
-        updatedBy: user.uid,
+        updatedBy: uid,
         actorType: "zimmedar",
         status: "published",
         createdAt: FieldValue.serverTimestamp(),
@@ -96,7 +53,7 @@ export async function POST(request: Request) {
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
       transaction.set(auditRef, {
-        actorId: user.uid,
+        actorId: uid,
         action: "prayer_times.updated",
         targetType: "mosque",
         targetId: mosqueId,
@@ -113,10 +70,14 @@ export async function POST(request: Request) {
       });
     });
 
+    refreshPublicPages(["/", "/mosques", `/mosques/${mosqueId}`]);
     return jsonResponse({ success: true, scheduleId, mosqueId, date });
   } catch (error) {
-    if (error instanceof PrayerError) return jsonResponse({ error: error.message }, { status: error.status });
+    if (error instanceof AccessError) return jsonResponse({ error: error.message }, { status: error.status });
     console.error("Prayer-time publication failed", error instanceof Error ? error.message : "unknown error");
-    return jsonResponse({ error: "Prayer times could not be published." }, { status: 500 });
+    return jsonResponse(
+      { error: serverErrorMessage(error, "Prayer times could not be published.") },
+      { status: 500 },
+    );
   }
 }

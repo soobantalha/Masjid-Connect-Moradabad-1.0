@@ -14,6 +14,64 @@ A Vercel tracing failure for `.next/server/app/admin/(dashboard)/page_client-ref
 
 External integrations are not operational until the owner configures and deploys them. Live provider, Firestore deployment, Functions, Sheets and Vercel tests remain credential-dependent. Authentication/Firestore can use Spark, but Cloud Functions cannot be newly deployed on Spark; the no-billing constraint therefore blocks live callable approval/status/scheduled/Sheets Functions until a Spark-compatible server backend is implemented or the owner approves a plan change.
 
+## Deployment diagnosis and complete-package correction (2026-12-10)
+
+The source in this workspace is not the code currently served by `https://masjidconnectmbd.vercel.app`.
+
+- Live checks on 2026-12-10 returned **404** for `/api/admin/data`, `/api/admin/sheets/status`, and `/api/zimmedar/content`. `/api/admin/session` and `/api/zimmedar/session` returned `200` with `configured: true`, so Firebase Admin credentials are present but the new publishing/Sheets routes are absent from the deployment.
+- The live home page still says **“No verified mosques are published yet.”** The old deployment uses unfiltered public collection reads, which production Firestore rules reject. The corrected source uses the Admin SDK for server reads and filtered public queries as a fallback.
+- `masjid-connect-publishing-fix.zip` was incomplete. It omitted `src/lib/revalidation.ts`, `src/app/api/admin/data/route.ts`, `src/app/admin/admin-sections.tsx`, and `src/app/admin/admin-types.ts`, all required by the files it contained. Copying that archive alone cannot produce the tested application.
+- Use **`masjid-connect-complete-repair.zip`** instead. It contains every file modified or added for the publishing, Sheets, public-read, evidence/reply, prayer-time, and mosque-profile repairs, preserving project-relative paths. Do not mix it with the older partial archive.
+
+### Additional corrections in this pass
+
+- The public home page now has dedicated city-wide and mosque announcement sections rather than only showing one “latest” item.
+- Zimmedar announcements no longer create a misleading queued FCM notification record; they are public website announcements only.
+- Zimmedar event/announcement archive and republish actions now show progress and surface network/server errors instead of failing silently.
+- Google Sheets status now reports credential, destination, registry/log read errors and a `destinationConfigured` flag without hiding the underlying actionable state.
+- Super Admin mosque edits now send explicit empty values for cleared optional fields so coordinates and other optional details can actually be removed.
+
+## Latest repair — publishing, Google Sheets and mosque profile (2026-12-10)
+
+### Confirmed root causes
+
+- The browser still invoked Cloud Functions callables for Zimmedar announcements/events and Super Admin publishing. Live `publishAnnouncement`, `createMosqueEvent`, `syncGoogleSheets` and `updatePrayerTimes` endpoints returned **404**. Local source/builds do not deploy these functions.
+- Public server data used **unfiltered Firestore collection reads**. Production security rules correctly reject those reads (`403 Missing or insufficient permissions`) because rules are not filters. The same filtered `mosques`, `announcements`, `mosque_events` and `global_events` queries return `200`. This also meant public pages could hide data even after a successful write.
+- The Google Sheets UI called the same undeployed callable and had no honest same-origin configuration/status path.
+- Approved Zimmedars had no API or UI for editing their assigned mosque profile.
+
+### Implemented in this revision
+
+- Same-origin verified publishing routes:
+  - `POST/PATCH /api/zimmedar/announcements`
+  - `POST/PATCH /api/zimmedar/events`
+  - `GET/PATCH /api/zimmedar/mosque`
+  - `GET /api/zimmedar/content`
+  - `POST /api/admin/publish` for mosque CRUD, global events, mosque-event moderation/deletion, prayer corrections/restore, global/ad settings and notifications.
+  - `GET /api/admin/sheets/status` and `POST /api/admin/sheets/sync`.
+- Every privileged write derives the actor and mosque assignment from the verified HttpOnly server session. Browser-supplied mosque IDs are rejected/ignored, editable fields are allowlisted, and verification/active/ownership fields remain admin-only. Writes use Firestore transactions where appropriate and append audit, update-history and Sheets-queue records.
+- Zimmedar announcements and events now persist before the UI reports success, appear in the management lists from server data, and can be archived/republished. Public pages read through the Admin SDK on the server (with filtered public REST fallback), then filter active/verified/published/unexpired records and revalidate every 60 seconds.
+- The Zimmedar dashboard guard refreshes its server session through `/api/zimmedar/session`; portal data no longer depends on browser Firestore rules.
+- New **Mosque profile** tab lets an approved Zimmedar edit name, address, locality, city, state, postal code, public phone, coordinates, Maps URL and facilities. The server requires the caller's UID to match the assigned mosque's `zimmedarId`.
+- Google Sheets sync now runs in the Next.js server runtime using `GOOGLE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_JSON`. It supports `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` (single workbook with master tabs and mosque tabs) or the private per-master `integration_settings/google_sheets` registry. It writes real Firestore data, records per-master/per-mosque status and errors, prevents overlapping syncs, and never reports success when configuration, API access or writes fail.
+- Super Admin notification sending now attempts real FCM delivery and records accepted/failed status instead of showing a fabricated sent state.
+
+### Validation for this revision
+
+- `npm test`: **67/67 passed** across 15 test files.
+- `npx tsc --noEmit`: **passed**.
+- `npm run build`: **passed**, including all new API routes and the mosque-profile UI.
+- Live public-read diagnosis: unfiltered collection reads returned `403`; filtered public queries returned `200` and the real approved mosque. A temporary test of the new rules-safe fallback against the live public Firestore endpoint passed and returned the approved mosque. Live Cloud Functions callables returned `404`. Authenticated live publishing/Sheets actions still require the owner’s session and cannot be claimed until the new routes are deployed and exercised.
+
+### Required Vercel configuration for Sheets
+
+1. Enable **Google Sheets API** (and Drive API only if separate workbook creation is used) in the Google Cloud project.
+2. Keep the complete service-account JSON in server-only `GOOGLE_SERVICE_ACCOUNT_JSON` or the existing `FIREBASE_SERVICE_ACCOUNT_JSON`.
+3. Create a destination Google Sheet and share it with the service-account `client_email` as **Editor**.
+4. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` to the workbook ID or full URL in Vercel, then redeploy. Alternatively, configure the private per-master registry through the existing Firestore bootstrap.
+5. Open Super Admin → Google Sheets. The connection panel shows credential/destination status and each dataset’s real sync result or actionable error.
+
+
 ## Completed
 
 - Original brand assets, app icons, responsive visitor website/PWA, directory/map, favourites, calculated and verified schedules, monthly/Hijri views, events, announcements, offline cache and notification preferences.
@@ -46,7 +104,7 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Validation evidence
 
-- `npm test`: **53/53 passed** across 11 test files.
+- `npm test`: **67/67 passed** across 15 test files for the latest complete publishing/Sheets/mosque-profile revision (earlier revisions: 65/65 and 53/53).
 - `npx tsc --noEmit`: **passed**.
 - `npm run build`: **passed** after demo removal and the browser Firebase env fix; 23 static pages plus dynamic admin, Zimmedar and session routes, sitemap, robots and a valid manifest were emitted. Local Chromium verification confirmed the Google button is enabled, a popup opens, and no React hydration error occurs.
 - `npm --prefix functions run lint`: **passed**.
@@ -86,10 +144,10 @@ None. No Firebase, Google Cloud, Vercel, GitHub remote or AdSense credentials ha
 
 ## Next execution step
 
-1. Copy the changed files from `masjid-connect-zimmedar-fix.zip` into the Windows repository and commit/push them.
-2. Redeploy Vercel. The live site was still returning 404 for the new registration/account/review-thread/prayer-times routes at the latest check, so the latest source is not live yet.
-3. Deploy Firestore rules/indexes with `npx firebase-tools deploy --project namaz-timing-mbd --only firestore:rules,firestore:indexes`.
-4. Verify `FIREBASE_PROJECT_ID` and server-only `FIREBASE_SERVICE_ACCOUNT_JSON` remain configured in Vercel; never expose the service account through `NEXT_PUBLIC_`.
-5. Run the live registration → pre-approval note/evidence → Zimmedar reply → manual approval → sign-out/in → prayer-time publication checklist. Confirm the browser no longer calls `updatePrayerTimes`.
-6. Preserve the working Super Admin and Google sign-in flows; if approval or prayer publication returns a server error, check the Vercel function logs without sharing credentials.
-7. Cloud Functions/Sheets/notifications remain separately deployment-dependent and must not be described as live until verified.
+1. Copy **all** files from `masjid-connect-complete-repair.zip` into `C:\Users\Sooban Talha\Desktop\STTNAMAZ`, preserving project-relative paths. Do not use the older incomplete `masjid-connect-publishing-fix.zip`. Run `npm ci`, `npm test`, `npx tsc --noEmit`, and `npm run build` in that repository before committing.
+2. Commit and push every changed/new file to the GitHub repository connected to Vercel, then redeploy. Confirm the new routes exist instead of returning 404 (`/api/zimmedar/content`, `/api/zimmedar/mosque`, `/api/zimmedar/announcements`, `/api/zimmedar/events`, `/api/admin/data`, `/api/admin/publish`, `/api/admin/sheets/status`, `/api/admin/sheets/sync`). Unauthenticated API requests should return 401/403, not 404.
+3. For Google Sheets, set `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID`, share the workbook with the service-account email, enable the Sheets API and redeploy. If using the existing per-master registry, verify `integration_settings/google_sheets` instead.
+4. Sign in as the approved Zimmedar (sign out/in after approval to refresh claims), edit the mosque name/profile, publish an announcement and a mosque event, then verify they appear on the mosque page and events calendar after the short public-cache refresh.
+5. Verify Super Admin global event, mosque, settings, ad-settings and notification actions; confirm notification delivery is reported only when FCM accepts it.
+6. Run Google Sheets synchronization and confirm real tabs/rows and per-sheet statuses. If it reports an error, follow the displayed service-account sharing/API/destination instructions rather than treating it as success.
+7. Re-test registration → evidence/reply → manual approval → sign-out/in → prayer-time publication. The prayer-time route was already observed with a real published schedule on 2026-12-10; re-check after deployment.

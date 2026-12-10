@@ -15,6 +15,8 @@ import { AdSlot } from "@/components/ad-slot";
 import { JsonLd } from "@/components/json-ld";
 import { siteUrl } from "@/lib/env";
 
+export const revalidate = 60;
+
 export async function generateStaticParams() { const mosques = await getMosques(); return mosques.map((mosque) => ({ id: mosque.id })); }
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {

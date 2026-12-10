@@ -16,7 +16,7 @@ A **web-only**, mobile-responsive platform for verified mosque information, calc
 | Visitor website & PWA | `src/app/` | Directory, map, calculated and mosque-verified timings, events, announcements, offline cache and local preferences |
 | Zimmedar portal | `src/app/zimmedar/` | Email/password and Google sign-in, email verification, assigned-mosque management |
 | Super Admin | `src/app/admin/` | Verification, mosque/prayer/event/notification/reporting/ad/security/settings modules |
-| Firebase backend | `functions/`, `firestore.rules` | Audited privileged operations, FCM web push, reliability jobs and Sheets sync |
+| Firebase backend | `functions/`, `firestore.rules`, `src/app/api/` | Audited same-origin privileged operations, FCM web push, reliability jobs and Sheets sync |
 | Brand | `public/brand/` | Original SVG/PNG logo family, app icons and brand guidelines |
 
 ## Architecture

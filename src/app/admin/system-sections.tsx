@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertCircle, BadgeCheck, BarChart3, Bell, Building2, CalendarDays, Check, CheckCircle2, ChevronRight, Download, ExternalLink, FileSpreadsheet, Globe2, Info, KeyRound, LockKeyhole, Megaphone, MonitorCheck, RefreshCw, Save, Settings, ShieldCheck, Users, Zap } from "lucide-react";
 import type { SectionProps } from "./management-sections";
 import { PageTitle } from "./management-sections";
@@ -24,22 +24,108 @@ function Stat({ icon: Icon, label, value, note }: { icon: typeof Building2; labe
 function EmptyMetric({ icon: Icon, title, text }: { icon: typeof Users; title: string; text: string }) { return <div className="flex gap-3 rounded-2xl border border-dashed p-4"><Icon size={16} className="mt-0.5 shrink-0 text-slate-400" /><div><p className="text-xs font-bold">{title}</p><p className="mt-1 text-[10px] leading-4 text-slate-400">{text}</p></div></div>; }
 
 const MASTER_SHEETS = ["MASTER_MASJID", "ZIMMEDAR_USERS", "VISITORS", "PRAYER_LOGS", "VERIFICATION", "EVENTS", "NOTIFICATIONS", "AUDIT_LOGS", "MONTHLY_REPORTS", "MOSQUE_ANALYTICS", "AD_REVENUE_REPORTS"];
-export function SheetsSection({ state, notify, audit, call }: SectionProps) {
+interface SheetsStatus {
+  credentialsConfigured: boolean;
+  credentialError?: string | null;
+  serviceAccountEmail: string | null;
+  masterSpreadsheetId: string | null;
+  registryEntries: string[];
+  destinationConfigured?: boolean;
+  statusErrors?: string[];
+  lastSync: { status?: string; completedAt?: string; errors?: string[] } | null;
+}
+
+interface SheetSyncRow {
+  name: string;
+  status: string;
+  spreadsheetId?: string;
+  tab?: string;
+  rows?: number;
+  error?: string;
+}
+
+export function SheetsSection({ state, notify, audit }: SectionProps) {
   const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<SheetsStatus | null>(null);
   const [lastResult, setLastResult] = useState("");
-  async function sync() { setBusy(true); try { const live = await call("syncGoogleSheets", { scope: "all" }); setLastResult(live ? "Server accepted the synchronization request. Check sync logs for per-sheet status." : "Cloud Functions are unavailable. No Google API request was made and no spreadsheet was changed."); audit("google_sheets.sync_requested", "integration", "google-sheets"); notify(live ? "Synchronization requested." : "Google Sheets synchronization is unavailable until Cloud Functions are deployed."); } catch (error) { setLastResult(error instanceof Error ? error.message : "Synchronization failed."); } finally { setBusy(false); } }
-  return <><PageTitle eyebrow="Server-side integration" title="Google Sheets control" description="Firebase remains the source of truth. Cloud Functions use a server-only Google service account with retry handling, idempotency keys, sync status and error logging." action={<button onClick={sync} disabled={busy} className="primary-button">{busy ? <RefreshCw size={15} className="animate-spin" /> : <RefreshCw size={15} />}Synchronize now</button>} />
-    {lastResult && <div className="mb-5 rounded-2xl border border-blue-500/20 bg-blue-50 p-4 text-xs leading-5 text-blue-900">{lastResult}</div>}
-    <div className="grid gap-6 xl:grid-cols-[1fr_360px]"><div className="solid-card rounded-[26px] p-6"><p className="eyebrow">Master workbook registry</p><h2 className="mt-1 font-display text-lg font-bold">Required spreadsheets</h2><div className="mt-5 grid gap-2 sm:grid-cols-2">{MASTER_SHEETS.map((name) => <div key={name} className="flex items-center gap-3 rounded-xl border bg-white/50 p-3 dark:bg-white/[.025]"><FileSpreadsheet size={15} className="shrink-0 text-emerald-700 dark:text-champagne" /><span className="min-w-0 flex-1 truncate font-mono text-[10px] font-bold">{name}</span><span className="text-[8px] font-bold uppercase text-slate-400">Not connected</span></div>)}</div><div className="mt-5 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]"><p className="text-xs font-bold">Individual mosque workbooks</p><p className="mt-1 text-[10px] leading-5 text-slate-500">{state.mosques.filter((m) => m.verified).length} verified mosques are eligible. Approval creates a workbook with Profile, Daily Prayer Timings, Jamaat Schedules, Update History, Zimmedar Activity, Events, Announcements and Monthly Reports.</p></div></div>
-      <div className="space-y-5"><div className="solid-card rounded-[26px] p-6"><h3 className="font-display font-bold">Connection requirements</h3><ul className="mt-4 space-y-3 text-xs leading-5 text-slate-500"><li className="flex gap-2"><KeyRound size={14} className="mt-0.5 shrink-0 text-champagne-dark" />Enable Google Sheets API and Drive API in Google Cloud.</li><li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-champagne-dark" />Store service-account credentials only in Cloud Functions secrets.</li><li className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-700" />Share the destination Drive folder with the service account.</li><li className="flex gap-2"><RefreshCw size={14} className="mt-0.5 shrink-0 text-emerald-700" />Use scheduled incremental sync plus admin-triggered retry.</li></ul></div><div className="rounded-[26px] bg-emerald-950 p-6 text-white"><FileSpreadsheet size={21} className="text-champagne" /><h3 className="mt-3 font-display font-bold">Automation coverage</h3><p className="mt-2 text-xs leading-6 text-white/55">Daily activity, weekly inactive mosques, monthly analytics, new registrations, verification status, timing changes, event calendar, notification reports and advertising reports are implemented as scheduled export jobs.</p></div></div>
+  const [statusError, setStatusError] = useState("");
+  const [syncFailed, setSyncFailed] = useState(false);
+  const [rows, setRows] = useState<SheetSyncRow[]>([]);
+  const [errors, setErrors] = useState<string[]>([]);
+
+  async function loadStatus() {
+    try {
+      const response = await fetch("/api/admin/sheets/status", { credentials: "same-origin", cache: "no-store" });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 404) throw new Error("The Sheets status route is not deployed. Deploy the latest source and redeploy Vercel.");
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Google Sheets status could not be loaded.");
+      setStatus(result as SheetsStatus);
+      setStatusError("");
+    } catch (error) {
+      setStatusError(error instanceof Error ? error.message : "Google Sheets status could not be loaded.");
+    }
+  }
+
+  useEffect(() => { void loadStatus(); }, []);
+
+  async function sync() {
+    setBusy(true);
+    setLastResult("");
+    setErrors([]);
+    setSyncFailed(false);
+    try {
+      const response = await fetch("/api/admin/sheets/sync", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (Array.isArray(result.results)) setRows(result.results as SheetSyncRow[]);
+      if (Array.isArray(result.errors)) setErrors(result.errors as string[]);
+      if (response.status === 404) throw new Error("The Google Sheets sync route is not deployed. Deploy the latest source and redeploy Vercel.");
+      if (!response.ok) {
+        setSyncFailed(true);
+        throw new Error(typeof result.error === "string" ? result.error : "Google Sheets synchronization failed.");
+      }
+      const summary = `Synchronized ${result.syncedMasters ?? 0}/${result.totalMasters ?? MASTER_SHEETS.length} master datasets and ${result.mosqueWorkbooks ?? 0} mosque datasets.`;
+      setLastResult(summary);
+      audit("google_sheets.sync_requested", "integration", "google-sheets");
+      notify(result.status === "success" ? "Google Sheets synchronization completed." : "Google Sheets synchronization finished with warnings.");
+      await loadStatus();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Synchronization failed.";
+      setSyncFailed(true);
+      setLastResult(message);
+      notify(message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const destinationConfigured = status?.destinationConfigured ?? (Boolean(status?.masterSpreadsheetId) || Boolean(status?.registryEntries.length));
+  return <><PageTitle eyebrow="Server-side integration" title="Google Sheets control" description="Firebase remains the source of truth. A same-origin server route uses the Google service account to write real master datasets and mosque records, with per-sheet status and retry-safe error reporting." action={<button onClick={sync} disabled={busy} className="primary-button">{busy ? <RefreshCw size={15} className="animate-spin" /> : <RefreshCw size={15} />}Synchronize now</button>} />
+    {statusError && <div className="mb-5 rounded-2xl border border-rose-500/20 bg-rose-50 p-4 text-xs leading-5 text-rose-900"><strong>Connection status unavailable:</strong> {statusError}</div>}
+    {status?.credentialError && <div className="mb-5 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><strong>Credential configuration:</strong> {status.credentialError}</div>}
+    {status?.statusErrors?.map((message) => <div key={message} className="mb-5 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><strong>Status detail:</strong> {message}</div>)}
+    {lastResult && <div className={cn("mb-5 rounded-2xl border p-4 text-xs leading-5", syncFailed ? "border-rose-500/25 bg-rose-50 text-rose-900" : errors.length ? "border-amber-500/25 bg-amber-50 text-amber-950" : "border-blue-500/20 bg-blue-50 text-blue-900")}>{lastResult}</div>}
+    {errors.length > 0 && <div className="mb-5 space-y-2 rounded-2xl border border-rose-500/20 bg-rose-50 p-4 text-xs leading-5 text-rose-900">{errors.map((error) => <p key={error}>{error}</p>)}</div>}
+    <div className="grid gap-6 xl:grid-cols-[1fr_360px]"><div className="solid-card rounded-[26px] p-6"><p className="eyebrow">Master workbook registry</p><h2 className="mt-1 font-display text-lg font-bold">Required spreadsheets</h2><div className="mt-5 grid gap-2 sm:grid-cols-2">{MASTER_SHEETS.map((name) => { const row = rows.find((item) => item.name === name); const configured = status?.registryEntries.includes(name) || Boolean(status?.masterSpreadsheetId); return <div key={name} className="flex items-center gap-3 rounded-xl border bg-white/50 p-3 dark:bg-white/[.025]"><FileSpreadsheet size={15} className="shrink-0 text-emerald-700 dark:text-champagne" /><span className="min-w-0 flex-1 truncate font-mono text-[10px] font-bold">{name}</span><span className={cn("text-[8px] font-bold uppercase", row?.status === "synced" ? "text-emerald-600" : row?.status === "error" ? "text-rose-600" : configured ? "text-emerald-600" : "text-slate-400")}>{row?.status === "synced" ? `${row.rows ?? 0} rows` : row?.status ?? (configured ? "Ready" : "Not configured")}</span></div>; })}</div><div className="mt-5 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]"><p className="text-xs font-bold">Individual mosque workbooks</p><p className="mt-1 text-[10px] leading-5 text-slate-500">{state.mosques.filter((m) => m.verified).length} verified mosques are eligible. When a per-mosque workbook mapping exists it is refreshed; otherwise the master workbook receives mosque-specific profile, timing, event and announcement tabs.</p></div></div>
+      <div className="space-y-5"><div className="solid-card rounded-[26px] p-6"><h3 className="font-display font-bold">Connection status</h3><div className="mt-4 space-y-3 text-xs leading-5 text-slate-500"><StatusLine ok={Boolean(status?.credentialsConfigured)} label="Server credentials" detail={status?.credentialError ?? (status?.serviceAccountEmail ? `Service account: ${status.serviceAccountEmail}` : "Add GOOGLE_SERVICE_ACCOUNT_JSON or FIREBASE_SERVICE_ACCOUNT_JSON in Vercel.")} /><StatusLine ok={destinationConfigured} label="Destination workbook" detail={status?.masterSpreadsheetId ? `Master workbook: ${status.masterSpreadsheetId}` : status?.registryEntries.length ? `${status.registryEntries.length} per-master workbooks registered.` : "Set GOOGLE_SHEETS_MASTER_SPREADSHEET_ID or bootstrap the private registry."} /><StatusLine ok={status?.lastSync?.status === "success" || status?.lastSync?.status === "partial"} label="Last synchronization" detail={status?.lastSync?.status ? `${status.lastSync.status}${status.lastSync.completedAt ? ` · ${new Date(status.lastSync.completedAt).toLocaleString("en-IN")}` : ""}` : "No completed synchronization has been recorded."} /></div></div>
+      <div className="solid-card rounded-[26px] p-6"><h3 className="font-display font-bold">Setup requirements</h3><ul className="mt-4 space-y-3 text-xs leading-5 text-slate-500"><li className="flex gap-2"><KeyRound size={14} className="mt-0.5 shrink-0 text-champagne-dark" />Enable Google Sheets API (and Drive API if creating workbooks) in Google Cloud.</li><li className="flex gap-2"><ShieldCheck size={14} className="mt-0.5 shrink-0 text-champagne-dark" />Keep the service-account JSON server-side in Vercel, never in browser code.</li><li className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-700" />Share the destination Google Sheet with the service-account email as Editor.</li><li className="flex gap-2"><RefreshCw size={14} className="mt-0.5 shrink-0 text-emerald-700" />Set <code>GOOGLE_SHEETS_MASTER_SPREADSHEET_ID</code> to the workbook ID or URL and redeploy.</li></ul></div>
+      <div className="rounded-[26px] bg-emerald-950 p-6 text-white"><FileSpreadsheet size={21} className="text-champagne" /><h3 className="mt-3 font-display font-bold">Real data only</h3><p className="mt-2 text-xs leading-6 text-white/55">The sync writes actual Firestore records. It never fabricates visitor, revenue or mosque rows. Partial failures remain visible above and in the private sync log.</p></div></div>
     </div>
   </>;
+}
+
+function StatusLine({ ok, label, detail }: { ok: boolean; label: string; detail: string }) {
+  return <div className="flex gap-3"><span className={cn("mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full", ok ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700")}>{ok ? <Check size={12} /> : <AlertCircle size={12} />}</span><div><p className="font-bold text-slate-700 dark:text-slate-200">{label}</p><p className="mt-0.5 break-all text-[10px] leading-4 text-slate-400">{detail}</p></div></div>;
 }
 
 export function AdsSection({ state, setState, notify, audit, call }: SectionProps) {
   const settings = state.settings;
   function update(patch: Partial<typeof settings>) { setState((current) => ({ ...current, settings: { ...current.settings, ...patch } })); }
-  async function save() { const live = await call("updateAdSettings", settings); audit("advertisement_settings.updated", "admin_settings", "ads", undefined, { web: settings.adsWeb, testAds: settings.testAds }); notify(live ? "Advertising settings saved to the server." : "Cloud Functions are unavailable; no advertising configuration was published."); }
+  async function save() { try { await call("updateAdSettings", settings); audit("advertisement_settings.updated", "admin_settings", "ads", undefined, { web: settings.adsWeb, testAds: settings.testAds }); notify("Advertising settings saved to the server."); } catch (error) { notify(error instanceof Error ? error.message : "Advertising settings could not be saved."); } }
   return <><PageTitle eyebrow="Monetization controls" title="Advertisement management" description="Web inventory is controlled centrally. Ads never appear in Super Admin, Zimmedar management, over prayer countdowns or religious announcements." action={<button onClick={save} className="primary-button"><Save size={15} />Save settings</button>} />
     <div className="grid gap-6 xl:grid-cols-2"><div className="solid-card rounded-[26px] p-6"><div className="flex items-center gap-3"><Globe2 size={20} className="text-emerald-700" /><div><h2 className="font-display font-bold">Website · Google AdSense</h2><p className="text-[10px] text-slate-400">Responsive banner and in-content placements</p></div></div><div className="mt-6 space-y-4"><ToggleRow label="Enable website advertising" description="Requires approved AdSense account and consent where applicable." checked={settings.adsWeb} onChange={(v) => update({ adsWeb: v })} /><ToggleRow label="Use development/test configuration" description="Keep enabled until policy and consent checks pass." checked={settings.testAds} onChange={(v) => update({ testAds: v })} /></div><label className="mt-5 block"><span className="label">AdSense publisher ID</span><input className="field font-mono text-xs" placeholder="ca-pub-… (configured after approval)" disabled /></label><label className="mt-4 block"><span className="label">Public environment value</span><input className="field font-mono text-xs" value="NEXT_PUBLIC_ADSENSE_CLIENT_ID" disabled /></label></div>
       <div className="solid-card rounded-[26px] p-6"><div className="flex items-center gap-3"><ShieldCheck size={20} className="text-emerald-700" /><div><h2 className="font-display font-bold">Placement safeguards</h2><p className="text-[10px] text-slate-400">Privacy-first, non-intrusive inventory</p></div></div><ul className="mt-6 space-y-4 text-xs leading-5 text-slate-500"><li className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-700" />No advertising in Super Admin or Zimmedar management surfaces.</li><li className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-700" />No ads over prayer times, countdowns, announcements or navigation controls.</li><li className="flex gap-2"><Check size={14} className="mt-0.5 shrink-0 text-emerald-700" />Test configuration stays enabled until approval and consent checks pass.</li></ul></div>
@@ -62,7 +148,7 @@ export function SecuritySection({ state, audit, notify }: SectionProps) {
 
 export function SettingsSection({ state, setState, notify, audit, call }: SectionProps) {
   const [settings, setSettings] = useState(state.settings);
-  async function save() { const live = await call("updateAdminSettings", { settings }); setState((current) => ({ ...current, settings })); audit("admin_settings.updated", "admin_settings", "global", state.settings, settings); notify(live ? "Global settings saved to the server." : "Cloud Functions are unavailable; global settings were not deployed."); }
+  async function save() { try { await call("updateAdminSettings", { settings }); setState((current) => ({ ...current, settings })); audit("admin_settings.updated", "admin_settings", "global", state.settings, settings); notify("Global settings saved to the server."); } catch (error) { notify(error instanceof Error ? error.message : "Global settings could not be saved."); } }
   const weightTotal = Object.values(settings.reliabilityWeights).reduce((sum, value) => sum + value, 0);
   return <><PageTitle eyebrow="Network configuration" title="Global app settings" description="Configure monitoring thresholds, reliability scoring, prayer calculation defaults and future city expansion. Changes are audited." action={<button onClick={save} className="primary-button"><Save size={15} />Save global settings</button>} />
     <div className="grid gap-6 xl:grid-cols-2"><section className="solid-card rounded-[26px] p-6"><div className="flex items-center gap-2"><MonitorCheck size={18} className="text-emerald-700" /><h2 className="font-display font-bold">Reliability thresholds</h2></div><p className="mt-2 text-xs leading-5 text-slate-500">Days without a verified mosque update before the system changes status and triggers reminders.</p><div className="mt-5 grid grid-cols-3 gap-3"><NumberField label="Reminder" value={settings.reminderDays} onChange={(v) => setSettings({ ...settings, reminderDays: v })} /><NumberField label="Warning" value={settings.warningDays} onChange={(v) => setSettings({ ...settings, warningDays: v })} /><NumberField label="Inactive" value={settings.inactiveDays} onChange={(v) => setSettings({ ...settings, inactiveDays: v })} /></div><div className="mt-7 flex items-center justify-between"><h3 className="text-xs font-bold">Reliability score weights</h3><span className={cn("pill", weightTotal === 100 ? "text-emerald-700" : "text-rose-600")}>Total {weightTotal}/100</span></div><div className="mt-4 space-y-4">{Object.entries(settings.reliabilityWeights).map(([key, value]) => <label key={key} className="block"><span className="mb-2 flex justify-between text-[10px] font-semibold capitalize"><span>{key}</span><span>{value}%</span></span><input type="range" min="0" max="50" value={value} onChange={(e) => setSettings({ ...settings, reliabilityWeights: { ...settings.reliabilityWeights, [key]: Number(e.target.value) } })} className="w-full accent-emerald-900" /></label>)}</div></section>

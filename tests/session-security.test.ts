@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   createSessionCookie: vi.fn(),
   userGet: vi.fn(),
+  mosqueGet: vi.fn(),
   collection: vi.fn(),
   adminConfigured: true,
   dbConfigured: true,
@@ -53,7 +54,10 @@ describe("server-side session security", () => {
     mocks.dbConfigured = true;
     mocks.verifyIdToken.mockResolvedValue({ uid: "u1" });
     mocks.createSessionCookie.mockResolvedValue("signed-session-cookie");
-    mocks.collection.mockReturnValue({ doc: () => ({ get: mocks.userGet }) });
+    mocks.collection.mockImplementation((name: string) => ({
+      doc: () => ({ get: name === "mosques" ? mocks.mosqueGet : mocks.userGet }),
+    }));
+    mocks.mosqueGet.mockResolvedValue({ exists: true, data: () => ({ zimmedarId: "u1" }) });
   });
 
   it("fails closed when the Admin SDK is not configured", async () => {

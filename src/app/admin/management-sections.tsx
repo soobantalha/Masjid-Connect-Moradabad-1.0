@@ -54,18 +54,31 @@ export function MosquesSection({ state, setState, notify, audit, call, setTab }:
   const filtered = state.mosques.filter((m) => `${m.name} ${m.id} ${m.locality}`.toLowerCase().includes(query.toLowerCase()));
   async function save(mosque: Mosque) {
     const exists = state.mosques.some((m) => m.id === mosque.id);
-    await call("saveMosque", { mosque });
-    setState((current) => ({ ...current, mosques: exists ? current.mosques.map((m) => m.id === mosque.id ? mosque : m) : [mosque, ...current.mosques] }));
-    audit(exists ? "mosque.updated" : "mosque.created", "mosque", mosque.id, undefined, { name: mosque.name, active: mosque.active });
-    notify(`${mosque.name} ${exists ? "updated" : "created"} in the current session.`);
-    setEditing(null); setCreating(false);
+    try {
+      const result = await call("saveMosque", { mosque }) as { mosque?: Mosque };
+      const saved = result.mosque ?? mosque;
+      setState((current) => ({ ...current, mosques: exists ? current.mosques.map((m) => m.id === saved.id ? saved : m) : [saved, ...current.mosques] }));
+      audit(exists ? "mosque.updated" : "mosque.created", "mosque", saved.id, undefined, { name: saved.name, active: saved.active });
+      notify(`${saved.name} ${exists ? "updated" : "created"} and saved to Firestore.`);
+      setEditing(null); setCreating(false);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The mosque could not be saved.");
+    }
   }
-  function toggle(mosque: Mosque) { const next = { ...mosque, active: !mosque.active }; setState((current) => ({ ...current, mosques: current.mosques.map((m) => m.id === mosque.id ? next : m) })); audit(next.active ? "mosque.activated" : "mosque.deactivated", "mosque", mosque.id); notify(`${mosque.name} ${next.active ? "activated" : "deactivated"}.`); }
-  function remove(mosque: Mosque) {
+  async function toggle(mosque: Mosque) {
+    await save({ ...mosque, active: !mosque.active });
+  }
+  async function remove(mosque: Mosque) {
     if (mosque.zimmedarId) return notify("This mosque has an assigned Zimmedar. Transfer or revoke that account before deletion.");
     if (!confirm(`Permanently delete ${mosque.name}? Deactivation is usually safer.`)) return;
-    setState((current) => ({ ...current, mosques: current.mosques.filter((m) => m.id !== mosque.id) }));
-    audit("mosque.deleted", "mosque", mosque.id); notify(`${mosque.name} deleted.`);
+    try {
+      await call("deleteMosque", { mosqueId: mosque.id });
+      setState((current) => ({ ...current, mosques: current.mosques.filter((m) => m.id !== mosque.id) }));
+      audit("mosque.deleted", "mosque", mosque.id);
+      notify(`${mosque.name} deleted.`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : "The mosque could not be deleted.");
+    }
   }
   return <><PageTitle eyebrow="Directory & governance" title="Mosque management" description="Create, verify, deactivate and safely remove mosque records. The same records power the web directory, events and reporting." action={<button onClick={() => setCreating(true)} className="primary-button"><Plus size={16} />Create mosque</button>} />
     <div className="solid-card overflow-hidden rounded-[26px]"><div className="flex flex-col gap-3 border-b p-4 sm:flex-row sm:items-center sm:justify-between"><div className="relative max-w-sm flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} className="field !min-h-10 !py-2 !pl-9 !text-xs" placeholder="Search name, ID or locality" /></div><p className="text-[10px] text-slate-400">{filtered.length} of {state.mosques.length} records</p></div><div className="overflow-x-auto"><table className="w-full min-w-[900px]"><thead><tr className="bg-emerald-950/[.025] dark:bg-white/[.025]">{["Mosque", "Location", "Zimmedar", "Verification", "Status", "Actions"].map((heading) => <th key={heading} className="table-cell !py-3 text-[9px] uppercase tracking-wider text-slate-400">{heading}</th>)}</tr></thead><tbody>{filtered.map((mosque) => <tr key={mosque.id}><td className="table-cell"><div className="flex items-center gap-3"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-950 text-champagne"><Building2 size={15} /></span><div><p className="font-bold">{mosque.name}</p><p className="mt-0.5 font-mono text-[9px] text-slate-400">{mosque.id}</p></div></div></td><td className="table-cell"><p className="text-xs">{mosque.locality}</p><p className="mt-0.5 max-w-[200px] truncate text-[10px] text-slate-400">{mosque.address}</p></td><td className="table-cell text-xs">{mosque.zimmedarId ? <span className="inline-flex items-center gap-1 text-emerald-700"><UserCheck size={12} />Assigned</span> : <span className="text-slate-400">Unassigned</span>}</td><td className="table-cell"><span className={cn("pill !text-[9px]", mosque.verified ? "text-emerald-700" : "text-amber-700")}>{mosque.verified ? <BadgeCheck size={11} /> : <Clock3 size={11} />}{mosque.verified ? "Verified" : "Pending"}</span></td><td className="table-cell"><button onClick={() => toggle(mosque)} className={cn("rounded-full px-3 py-1 text-[9px] font-bold", mosque.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500")}>{mosque.active ? "Active" : "Inactive"}</button></td><td className="table-cell"><div className="flex gap-1"><button className="icon-button !h-8 !w-8" onClick={() => setEditing(mosque)} aria-label={`Edit ${mosque.name}`}><Edit3 size={13} /></button><a className="icon-button !h-8 !w-8" href={mapsUrl(mosque)} target="_blank" rel="noreferrer" aria-label="Open location"><ExternalLink size={13} /></a><button className="icon-button !h-8 !w-8 hover:!text-rose-600" onClick={() => remove(mosque)} aria-label={`Delete ${mosque.name}`}><Trash2 size={13} /></button></div></td></tr>)}</tbody></table></div></div>

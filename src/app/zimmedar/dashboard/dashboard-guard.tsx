@@ -2,10 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
-import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
+import { auth, isFirebaseConfigured } from "@/lib/firebase";
 import { ZimmedarContext, type ZimmedarProfile } from "./context";
 
 export function ZimmedarDashboardGuard({ children, initialProfile }: { children: React.ReactNode; initialProfile: ZimmedarProfile | null }) {
@@ -14,7 +13,7 @@ export function ZimmedarDashboardGuard({ children, initialProfile }: { children:
   const [loading, setLoading] = useState(isFirebaseConfigured && !initialProfile);
 
   useEffect(() => {
-    if (!isFirebaseConfigured || !auth || !db) { setLoading(false); return; }
+    if (!isFirebaseConfigured || !auth) { setLoading(false); return; }
     return onAuthStateChanged(auth, async (user) => {
       if (!user) {
         setProfile(null);
@@ -23,24 +22,19 @@ export function ZimmedarDashboardGuard({ children, initialProfile }: { children:
         return;
       }
       try {
-        const snap = await getDoc(doc(db!, "users", user.uid));
-        const data = snap.data();
-        const token = await user.getIdTokenResult(true);
-        if (
-          !user.emailVerified ||
-          !snap.exists ||
-          data?.status !== "active" ||
-          data?.role !== "zimmedar" ||
-          data?.emailVerified !== true ||
-          !data?.mosqueId ||
-          token.claims.role !== "zimmedar" ||
-          token.claims.mosqueId !== data.mosqueId
-        ) {
-          setProfile(null);
-          router.replace("/zimmedar/login?denied=1");
-          return;
-        }
-        setProfile({ uid: user.uid, displayName: data.displayName, mosqueId: data.mosqueId, status: data.status, role: data.role });
+        // Refresh the HttpOnly server session from the current Firebase user.
+        // The server re-checks verified email, custom claims and the active
+        // private profile, so this no longer depends on browser Firestore rules.
+        const idToken = await user.getIdToken();
+        const response = await fetch("/api/zimmedar/session", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Zimmedar access denied");
+        setProfile(result.profile as ZimmedarProfile);
       } catch {
         setProfile(null);
         router.replace("/zimmedar/login?denied=1");
