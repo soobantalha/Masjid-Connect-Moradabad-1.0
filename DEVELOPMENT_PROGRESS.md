@@ -14,6 +14,15 @@ A Vercel tracing failure for `.next/server/app/admin/(dashboard)/page_client-ref
 
 External integrations are not operational until the owner configures and deploys them. Live provider, Firestore deployment, Functions, Sheets and Vercel tests remain credential-dependent. Authentication/Firestore can use Spark, but Cloud Functions cannot be newly deployed on Spark; the no-billing constraint therefore blocks live callable approval/status/scheduled/Sheets Functions until a Spark-compatible server backend is implemented or the owner approves a plan change.
 
+## Screenshot diagnosis — Google Sheets (2026-12-10)
+
+The supplied screenshot shows two independent configuration problems:
+
+1. **The Google Sheets API is disabled** in the Google Cloud project used by the service account. The new error message now includes the project ID and a direct Sheets API enablement link when available.
+2. **`GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` contains a `script.google.com/macros/.../exec` Apps Script web-app address**, not a Google Sheets workbook ID or `docs.google.com/spreadsheets/d/...` URL. The server now rejects that configuration with an actionable 400 response instead of attempting every dataset write against an invalid workbook identifier. The admin status panel shows the same correction.
+
+Both must be corrected in Vercel: replace the destination with the real spreadsheet URL/ID, enable the Sheets API, share the workbook with the service-account email as Editor, and redeploy. The Apps Script web-app URL must not be reused as the spreadsheet identifier.
+
 ## Deployment diagnosis and complete-package correction (2026-12-10)
 
 The source in this workspace is not the code currently served by `https://masjidconnectmbd.vercel.app`.
@@ -58,7 +67,7 @@ The source in this workspace is not the code currently served by `https://masjid
 
 ### Validation for this revision
 
-- `npm test`: **67/67 passed** across 15 test files.
+- `npm test`: **69/69 passed** across 15 test files.
 - `npx tsc --noEmit`: **passed**.
 - `npm run build`: **passed**, including all new API routes and the mosque-profile UI.
 - Live public-read diagnosis: unfiltered collection reads returned `403`; filtered public queries returned `200` and the real approved mosque. A temporary test of the new rules-safe fallback against the live public Firestore endpoint passed and returned the approved mosque. Live Cloud Functions callables returned `404`. Authenticated live publishing/Sheets actions still require the owner’s session and cannot be claimed until the new routes are deployed and exercised.

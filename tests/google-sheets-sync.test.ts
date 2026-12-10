@@ -16,7 +16,7 @@ vi.mock("@/lib/firebase-admin", () => ({
   getFirebaseAdminDb: () => mocks.db,
 }));
 
-import { SheetsSyncError, syncGoogleSheets } from "@/lib/google-sheets";
+import { configuredMasterSpreadsheetId, getSheetsStatus, SheetsSyncError, syncGoogleSheets } from "@/lib/google-sheets";
 
 describe("Google Sheets synchronization configuration", () => {
   beforeEach(() => {
@@ -45,5 +45,27 @@ describe("Google Sheets synchronization configuration", () => {
       status: 400,
       message: expect.stringContaining("sheets@example.iam.gserviceaccount.com"),
     });
+  });
+
+  it("accepts a real spreadsheet URL", () => {
+    vi.stubEnv("GOOGLE_SHEETS_MASTER_SPREADSHEET_ID", "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz1234567890/edit");
+    expect(configuredMasterSpreadsheetId()).toBe("1AbCdEfGhIjKlMnOpQrStUvWxYz1234567890");
+  });
+
+  it("rejects an Apps Script web-app URL instead of treating it as a workbook", async () => {
+    vi.stubEnv("FIREBASE_SERVICE_ACCOUNT_JSON", JSON.stringify({
+      client_email: "sheets@example.iam.gserviceaccount.com",
+      private_key: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----\\n",
+      project_id: "example-project",
+    }));
+    vi.stubEnv("GOOGLE_SERVICE_ACCOUNT_JSON", "");
+    vi.stubEnv("GOOGLE_SHEETS_MASTER_SPREADSHEET_ID", "https://script.google.com/macros/s/example/exec");
+    await expect(syncGoogleSheets("admin")).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining("Apps Script web-app URL"),
+    });
+    const status = await getSheetsStatus();
+    expect(status.destinationConfigured).toBe(false);
+    expect(status.destinationError).toContain("Apps Script web-app URL");
   });
 });

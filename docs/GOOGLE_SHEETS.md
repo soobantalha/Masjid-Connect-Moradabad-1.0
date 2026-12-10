@@ -8,7 +8,7 @@ Firebase remains authoritative. The primary sync runs in the same-origin Next.js
 2. Use the existing Firebase service account or a dedicated least-privilege service account.
 3. Store the complete JSON key in server-only `GOOGLE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_JSON` in Vercel. Never expose it through `NEXT_PUBLIC_` or commit it.
 4. Create a destination Google Sheet and share it with the service account's `client_email` as **Editor**.
-5. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` to that workbook's ID or full URL in Vercel and redeploy.
+5. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` to that workbook's ID or full `https://docs.google.com/spreadsheets/d/...` URL in Vercel and redeploy. Do **not** use a `script.google.com/macros/.../exec` Apps Script web-app address; the server integration requires an actual spreadsheet destination and rejects that configuration explicitly.
 6. Alternatively, keep using the private `integration_settings/google_sheets` per-master registry created by the Firestore bootstrap. The sync uses each registered workbook's `Data` tab and falls back to the master workbook for datasets that are not registered.
 
 The Super Admin → Google Sheets panel calls `GET /api/admin/sheets/status` and shows whether credentials and a destination are configured, the service-account email (not the private key), and the latest sync status.
@@ -47,7 +47,7 @@ Without a mapping, the master workbook receives prefixed profile, timing, Jamaat
 ## Reliability and safety
 
 - Retries use exponential backoff for HTTP 429/500/502/503/504.
-- A ten-minute sync lock prevents overlapping runs.
+- A heartbeat-backed two-minute sync lease prevents overlapping runs and recovers if a serverless invocation is terminated before releasing its lock.
 - Formula-looking strings are prefixed to reduce spreadsheet formula injection.
 - Report rows are bounded to avoid runaway writes.
 - Revenue rows remain “not connected” until real AdSense reporting is configured.

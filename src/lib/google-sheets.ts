@@ -385,7 +385,14 @@ function readableGoogleError(error: unknown, spreadsheetId: string) {
   const email = sheetsServiceAccountEmail();
   const message = error instanceof Error ? error.message : "Google Sheets request failed.";
   if (/has not been used|it is disabled|accessNotConfigured|SERVICE_DISABLED/i.test(message)) {
-    return `The Google Sheets API is disabled for this Google Cloud project. Enable the Sheets API, wait a few minutes, then retry. Workbook: ${spreadsheetId}.`;
+    let projectId: string | undefined;
+    try {
+      projectId = serviceAccount()?.project_id;
+    } catch {
+      projectId = undefined;
+    }
+    const consoleUrl = `https://console.cloud.google.com/apis/library/sheets.googleapis.com${projectId ? `?project=${encodeURIComponent(projectId)}` : ""}`;
+    return `The Google Sheets API is disabled${projectId ? ` for Google Cloud project ${projectId}` : " for the service account's Google Cloud project"}. Enable it at ${consoleUrl}, wait a few minutes, then retry. Workbook: ${spreadsheetId}.`;
   }
   if (status === 404) {
     return `Spreadsheet ${spreadsheetId} was not found or is not visible to the service account. Confirm the workbook ID and share it with ${email ?? "the service-account email"} as Editor.`;
@@ -401,7 +408,26 @@ export function configuredMasterSpreadsheetId() {
   const raw = process.env.GOOGLE_SHEETS_MASTER_SPREADSHEET_ID?.trim();
   if (!raw) return null;
   const match = raw.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-  return match ? match[1] : raw;
+  if (match) return match[1];
+  if (/^https?:\/\//i.test(raw)) {
+    if (/script\.google\.com\/macros\//i.test(raw)) {
+      throw new SheetsSyncError(
+        "GOOGLE_SHEETS_MASTER_SPREADSHEET_ID is set to a Google Apps Script web-app URL, not a spreadsheet. Open the actual Google Sheet and copy its docs.google.com/spreadsheets/d/... URL or workbook ID into this variable, then redeploy.",
+        400,
+      );
+    }
+    throw new SheetsSyncError(
+      "GOOGLE_SHEETS_MASTER_SPREADSHEET_ID must be a Google Sheets workbook ID or a https://docs.google.com/spreadsheets/d/... URL. Replace the configured web address and redeploy.",
+      400,
+    );
+  }
+  if (!/^[a-zA-Z0-9-_]{20,200}$/.test(raw)) {
+    throw new SheetsSyncError(
+      "GOOGLE_SHEETS_MASTER_SPREADSHEET_ID is not a valid Google Sheets workbook ID. Copy the ID from the actual spreadsheet URL and redeploy.",
+      400,
+    );
+  }
+  return raw;
 }
 
 export async function getSheetsStatus() {
@@ -427,13 +453,21 @@ export async function getSheetsStatus() {
     statusErrors.push("Firebase Admin is not configured on the server.");
   }
 
-  const masterSpreadsheetId = configuredMasterSpreadsheetId();
+  let masterSpreadsheetId: string | null = null;
+  let destinationError: string | null = null;
+  try {
+    masterSpreadsheetId = configuredMasterSpreadsheetId();
+  } catch (error) {
+    destinationError = error instanceof Error ? error.message : "The destination workbook configuration is invalid.";
+    statusErrors.push(destinationError);
+  }
   const registryEntries = MASTER_SHEETS.filter((name) => typeof registry[name] === "string");
   return {
     credentialsConfigured: isSheetsCredentialConfigured() && !credentialError,
     credentialError,
     serviceAccountEmail: sheetsServiceAccountEmail(),
     masterSpreadsheetId,
+    destinationError,
     registryEntries,
     destinationConfigured: Boolean(masterSpreadsheetId) || registryEntries.length > 0,
     statusErrors,
