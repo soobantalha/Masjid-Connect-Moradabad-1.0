@@ -64,7 +64,7 @@ export default async function MainAppPage() {
             <div className="grid grid-cols-2 gap-3">
               <QuickLink href="/mosques" icon={MapPin} eyebrow="Directory" title="Find a mosque" text="Verified profiles & directions" />
               <QuickLink href="/events" icon={CalendarDays} eyebrow="Community" title="Events" text="Programmes near you" />
-              <QuickLink href={`/mosques/${featured.id}`} icon={Clock3} eyebrow="Timetable" title="Today’s Jamaat" text={featured.name} />
+              <QuickLink href={`/mosques/${featured.id}`} icon={Clock3} eyebrow="Today" title="Today’s Jamaat" text={featured.name} />
               <QuickLink href="/settings" icon={ShieldCheck} eyebrow="Private" title="Preferences" text="Language, theme & data" />
             </div>
           </div>
@@ -85,11 +85,11 @@ export default async function MainAppPage() {
         <SectionHeading
           eyebrow="Your daily companion"
           title="Today’s prayer times"
-          description={`Azaan estimates and congregation times for ${featured.name}. Always check the mosque’s published timetable before travelling.`}
-          action={<Link href={`/mosques/${featured.id}`} className="secondary-button hidden !min-h-11 !px-4 !text-sm sm:inline-flex">Full timetable<ChevronRight size={16} /></Link>}
+          description={`Azaan estimates and congregation times for ${featured.name}. Always check the mosque’s latest published times before travelling.`}
+          action={<Link href={`/mosques/${featured.id}`} className="secondary-button hidden !min-h-11 !px-4 !text-sm sm:inline-flex">View today’s times<ChevronRight size={16} /></Link>}
         />
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.16fr)_minmax(310px,.84fr)]">
-          <PrayerTimesPanel timings={schedule.timings} source={schedule.source} mosqueName={featured.name} />
+          <PrayerTimesPanel timings={schedule.timings} source={schedule.source} mosqueName={featured.name} maghribAutomatic={schedule.maghribAutomatic} />
           <div className="space-y-5">
             <article className="solid-card rounded-[26px] p-5 sm:p-6">
               <div className="flex items-start gap-4">
@@ -135,7 +135,7 @@ export default async function MainAppPage() {
       </section>}
 
       <section className="page-shell mt-14 sm:mt-20">
-        <SectionHeading eyebrow="Across Moradabad" title="Discover mosques" description="Browse verified profiles, facilities, timetables and directions." action={<Link href="/explore" className="secondary-button hidden !min-h-11 !px-4 !text-sm sm:inline-flex">Explore all<ArrowRight size={16} /></Link>} />
+        <SectionHeading eyebrow="Across Moradabad" title="Discover mosques" description="Browse verified profiles, facilities, daily prayer times and directions." action={<Link href="/explore" className="secondary-button hidden !min-h-11 !px-4 !text-sm sm:inline-flex">Explore all<ArrowRight size={16} /></Link>} />
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {mosques.slice(0, 3).map((mosque) => <MosqueCard key={mosque.id} mosque={mosque} />)}
         </div>

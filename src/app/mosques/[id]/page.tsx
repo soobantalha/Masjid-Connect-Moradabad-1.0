@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowRight, BadgeCheck, CalendarDays, Clock3, MapPin, Navigation, Phone, ShieldCheck } from "lucide-react";
+import { ArrowRight, BadgeCheck, Clock3, MapPin, Navigation, ShieldCheck } from "lucide-react";
 import { mapsUrl } from "@/lib/data";
 import { getAnnouncements, getMosque, getMosqueEvents, getMosques, getSchedule } from "@/lib/server-data";
 import { displayClock } from "@/lib/prayer";
 import type { MosqueEvent } from "@/lib/types";
 import { BackToDirectory, FavouriteButton, ShareButton } from "@/components/mosque-card";
 import { NextPrayerCard, PrayerTimesPanel } from "@/components/prayer";
-import { MonthlyTimetable } from "@/components/monthly-timetable";
-import { TimetableCache } from "@/components/offline-cache";
+import { DailyPrayerCache } from "@/components/offline-cache";
 import { PrivacyNote, SectionHeading } from "@/components/notices";
 import { AdSlot } from "@/components/ad-slot";
 import { JsonLd } from "@/components/json-ld";
@@ -54,12 +53,11 @@ export default async function MosqueDetailPage({ params }: { params: Promise<{ i
       addressCountry: "IN",
     },
     ...(mosque.latitude != null && mosque.longitude != null ? { geo: { "@type": "GeoCoordinates", latitude: mosque.latitude, longitude: mosque.longitude } } : {}),
-    ...(mosque.phone ? { telephone: mosque.phone } : {}),
   };
 
   return <div className="page-shell pb-6 pt-4 sm:pt-7">
     <JsonLd data={mosqueJsonLd} />
-    <TimetableCache mosqueId={id} timings={schedule.timings} source={schedule.source} date={schedule.date} />
+    <DailyPrayerCache mosqueId={id} timings={schedule.timings} source={schedule.source} date={schedule.date} />
     <div className="flex items-center justify-between gap-4"><BackToDirectory /><div className="flex gap-2"><FavouriteButton mosqueId={id} /><ShareButton name={mosque.name} id={id} /></div></div>
     <ManagerIdentityNote mosqueId={id} />
 
@@ -75,11 +73,9 @@ export default async function MosqueDetailPage({ params }: { params: Promise<{ i
         <p className="mt-4 flex max-w-2xl items-start gap-2 text-[15px] leading-7 text-slate-500"><MapPin size={18} className="mt-1 shrink-0 text-champagne-dark" />{mosque.address}, {mosque.locality}, {mosque.city}, {mosque.state} {mosque.postalCode}</p>
         <div className="mt-6 grid grid-cols-2 gap-2.5 sm:flex sm:flex-wrap">
           <a href={mapsUrl(mosque)} target="_blank" rel="noreferrer" className="primary-button !px-4"><Navigation size={17} />Directions</a>
-          <Link href="#monthly" className="secondary-button !px-4"><CalendarDays size={17} />Timetable</Link>
         </div>
         <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-4 text-[13px] text-slate-500">
           <span className="flex items-center gap-1.5"><Clock3 size={15} />{updated}</span>
-          {mosque.phone && <a href={`tel:${mosque.phone}`} className="flex min-h-9 items-center gap-1.5 font-semibold text-emerald-800 dark:text-champagne"><Phone size={15} />{mosque.phone}</a>}
         </div>
         {mosque.facilities && mosque.facilities.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{mosque.facilities.map((facility) => <span key={facility} className="pill">{facility}</span>)}</div>}
       </div>
@@ -88,7 +84,7 @@ export default async function MosqueDetailPage({ params }: { params: Promise<{ i
     <section className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,1.18fr)_minmax(300px,.82fr)]">
       <div className="space-y-5">
         <NextPrayerCard timings={schedule.timings} />
-        <PrayerTimesPanel timings={schedule.timings} source={schedule.source} mosqueName={mosque.name} />
+        <PrayerTimesPanel timings={schedule.timings} source={schedule.source} mosqueName={mosque.name} maghribAutomatic={schedule.maghribAutomatic} />
       </div>
       <aside className="space-y-5">
         <div className="solid-card rounded-[24px] p-5 sm:p-6">
@@ -117,7 +113,6 @@ export default async function MosqueDetailPage({ params }: { params: Promise<{ i
 
     {announcements.length > 0 && <section className="mt-12 sm:mt-16"><SectionHeading eyebrow="From the mosque" title="Announcements" /><div className="grid gap-4 md:grid-cols-2">{announcements.map((announcement) => <article key={announcement.id} className="solid-card rounded-[24px] border-s-4 border-s-champagne p-5"><div className="flex items-center justify-between gap-3"><span className="pill">{announcement.priority}</span><time className="text-[13px] text-slate-400">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(announcement.publishedAt))}</time></div><h3 className="mt-4 font-display text-[19px] font-bold leading-snug">{announcement.title}</h3><p className="mt-2 whitespace-pre-wrap text-[15px] leading-7 text-slate-500">{announcement.body}</p></article>)}</div></section>}
 
-    <section className="mt-12 sm:mt-16" id="monthly"><MonthlyTimetable verifiedToday={schedule.timings} /></section>
 
     {events.length > 0 && <section className="mt-12 sm:mt-16"><SectionHeading eyebrow="At this mosque" title="Upcoming events" action={<Link href="/events" className="text-[14px] font-bold text-emerald-800 dark:text-champagne">All city events →</Link>} /><div className="grid gap-4 md:grid-cols-2">{events.map((event) => <EventCard key={event.id} event={event} />)}</div></section>}
 

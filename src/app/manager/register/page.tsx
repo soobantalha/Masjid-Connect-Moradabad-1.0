@@ -9,6 +9,8 @@ import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
 import { authErrorMessage, clearZimmedarSession, createEmailAccount, fetchZimmedarAccount, resendEmailVerification, signInWithGoogle } from "@/lib/auth-client";
 import { Logo } from "@/components/logo";
 import { cn, normaliseIndianMobile } from "@/lib/utils";
+import { LocationAssistant } from "@/components/location-assistant";
+import { isGoogleMapsLink, isValidCoordinates } from "@/lib/location";
 
 type Step = "details" | "verify-email" | "submitted";
 
@@ -31,6 +33,9 @@ interface RegistrationForm {
   charpaiCount: string;
   facilities: string;
   officialPhone: string;
+  googleMapsUrl: string;
+  latitude: string;
+  longitude: string;
   declaration: boolean;
 }
 
@@ -38,7 +43,7 @@ const initialForm: RegistrationForm = {
   fullName: "", email: "", password: "", mobile: "", mosqueName: "", mosqueAddress: "",
   locality: "", applicantRole: "", position: "", imamName: "", mutawalliName: "",
   maktabAvailable: false, maktabDetails: "", janazahAvailable: false,
-  charpaiAvailable: false, charpaiCount: "", facilities: "", officialPhone: "", declaration: false,
+  charpaiAvailable: false, charpaiCount: "", facilities: "", officialPhone: "", googleMapsUrl: "", latitude: "", longitude: "", declaration: false,
 };
 
 export default function ZimmedarRegistration() {
@@ -52,6 +57,7 @@ export default function ZimmedarRegistration() {
   const [draftSaved, setDraftSaved] = useState(false);
   const [checking, setChecking] = useState(isFirebaseConfigured);
   const [existingRequest, setExistingRequest] = useState(false);
+  const [sheetsSaved, setSheetsSaved] = useState<boolean | null>(null);
 
   useEffect(() => {
     try {
@@ -91,6 +97,9 @@ export default function ZimmedarRegistration() {
     if (form.mosqueName.trim().length < 3) return "Enter the mosque name.";
     if (form.mosqueAddress.trim().length < 10) return "Enter the complete mosque address.";
     if (form.locality.trim().length < 2) return "Enter the mosque locality.";
+    if (form.googleMapsUrl.trim() && !isGoogleMapsLink(form.googleMapsUrl)) return "Use a valid HTTPS Google Maps share link for the mosque location.";
+    if ((form.latitude.trim() && !form.longitude.trim()) || (!form.latitude.trim() && form.longitude.trim())) return "Enter both latitude and longitude, or leave both empty.";
+    if (form.latitude.trim() && form.longitude.trim() && !isValidCoordinates(Number(form.latitude), Number(form.longitude))) return "Enter valid mosque coordinates.";
     if (form.applicantRole.trim().length < 2) return "Select who is submitting this request.";
     if (!form.declaration) return "Confirm the declaration before continuing.";
     return "";
@@ -130,6 +139,9 @@ export default function ZimmedarRegistration() {
         charpaiCount: form.charpaiAvailable && form.charpaiCount.trim() ? Number(form.charpaiCount) : 0,
         facilities: form.facilities.split(",").map((item) => item.trim()).filter(Boolean),
         officialPhone: form.officialPhone.trim(),
+        googleMapsUrl: form.googleMapsUrl.trim() || undefined,
+        latitude: form.latitude.trim() ? Number(form.latitude) : undefined,
+        longitude: form.longitude.trim() ? Number(form.longitude) : undefined,
       }),
     });
     const result = await response.json().catch(() => ({}));
@@ -141,6 +153,7 @@ export default function ZimmedarRegistration() {
       throw new Error(`A verification request already exists with status “${String(result.status)}”. Sign in to view its status.`);
     }
     localStorage.removeItem("mcm-zimmedar-registration-draft");
+    setSheetsSaved(result.sheetsSynced === true);
     setExistingRequest(true);
     setStep("submitted");
   }
@@ -227,7 +240,7 @@ export default function ZimmedarRegistration() {
     <main className="page-shell grid gap-8 py-7 sm:py-10 lg:grid-cols-[360px_1fr] lg:py-14">
       <aside><Link href="/about" className="inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-slate-500 hover:text-emerald-800"><ArrowLeft size={14} />How verification works</Link><p className="eyebrow mt-8">Mosque Manager access</p><h1 className="mt-3 font-display text-[34px] font-bold leading-[1.1] sm:text-4xl tracking-[-.05em]">Serve your mosque with a verified account.</h1><p className="mt-4 text-[15px] leading-7 text-slate-500">Registration is reviewed manually. Email or Google verifies your account identity, while the Super Admin independently confirms your authority with the mosque committee.</p>
         <ol className="mt-8 space-y-1">{[{ title: "Your details", text: "Create an account and tell us about your mosque" }, { title: "Verify email", text: "Confirm your email address" }, { title: "Independent review", text: "We contact the mosque committee" }, { title: "Restricted access", text: "Manage only your assigned mosque" }].map((item, index) => { const active = (step === "details" && index === 0) || (step === "verify-email" && index === 1) || (step === "submitted" && index >= 2); const complete = (step === "verify-email" && index === 0) || (step === "submitted" && index < 2); return <li key={item.title} className="relative flex gap-4 pb-7"><span className={cn("absolute left-[17px] top-9 h-[calc(100%-28px)] w-px bg-emerald-950/10 dark:bg-white/10", index === 3 && "hidden")} /><span className={cn("relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-white text-xs font-bold dark:bg-emerald-950", active && "border-champagne bg-champagne/15 text-champagne-dark", complete && "border-emerald-700 bg-emerald-700 text-white")}>{complete ? <Check size={15} /> : index + 1}</span><div className="pt-1"><p className={cn("text-sm font-bold", !active && "text-slate-400")}>{item.title}</p><p className="mt-1 text-[13px] leading-5 text-slate-400">{item.text}</p></div></li>; })}</ol>
-        <div className="rounded-2xl border bg-white/50 p-4 text-[13px] leading-6 text-slate-500 dark:bg-white/[.025]"><LockKeyhole size={15} className="mb-2 text-champagne-dark" />Your mobile number and email remain private. They are never shown on public mosque pages or to unrelated mosque administrators.</div>
+        <div className="rounded-2xl border bg-white/50 p-4 text-[13px] leading-6 text-slate-500 dark:bg-white/[.025]"><LockKeyhole size={15} className="mb-2 text-champagne-dark" />Your mobile number, email and mosque contact number remain private. They are never shown on public mosque pages or to unrelated mosque administrators.</div>
       </aside>
       <section className="solid-card h-fit rounded-[26px] p-5 sm:p-8 lg:p-10">
         {!isFirebaseConfigured && <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100"><CircleAlert size={17} className="mt-0.5 shrink-0" /><div><strong>Firebase Authentication is not configured.</strong> Add the required public Firebase environment values and redeploy before creating an account or submitting a verification request.</div></div>}
@@ -241,9 +254,10 @@ export default function ZimmedarRegistration() {
             <Field label="Your mobile number *" value={form.mobile} onChange={(v) => update("mobile", v)} autoComplete="tel" inputMode="tel" placeholder="Private contact number" />
             <SelectField label="Who is submitting this request? *" value={form.applicantRole} onChange={(v) => update("applicantRole", v)} options={["Imam", "Mutawalli", "Committee president", "Committee secretary", "Committee member", "Authorised representative", "Other"]} />
             <Field label="Position in mosque" value={form.position} onChange={(v) => update("position", v)} placeholder="Optional — e.g. Committee secretary" />
-            <Field label="Mosque official contact" value={form.officialPhone} onChange={(v) => update("officialPhone", v)} inputMode="tel" placeholder="Optional public contact" />
+            <Field label="Mosque official contact" value={form.officialPhone} onChange={(v) => update("officialPhone", v)} inputMode="tel" placeholder="Optional — kept private" />
             <div className="sm:col-span-2"><Field label="Mosque name *" value={form.mosqueName} onChange={(v) => update("mosqueName", v)} placeholder="Full mosque name" /></div>
             <div className="sm:col-span-2"><Field label="Complete mosque address *" value={form.mosqueAddress} onChange={(v) => update("mosqueAddress", v)} placeholder="Street, landmark and area" /><div className="mt-5"><Field label="Locality *" value={form.locality} onChange={(v) => update("locality", v)} placeholder="e.g. Katghar" /></div></div>
+            <div className="sm:col-span-2"><LocationAssistant idPrefix="registration-mosque" value={{ googleMapsUrl: form.googleMapsUrl, latitude: form.latitude, longitude: form.longitude }} onChange={(location) => { setForm((current) => ({ ...current, ...location })); setError(""); }} /></div>
             <div className="sm:col-span-2 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]"><p className="text-[15px] font-bold">Mosque leadership <span className="font-normal text-slate-400">(optional)</span></p><p className="mt-1 text-[13px] leading-6 text-slate-500">Leave either name blank if the mosque does not have that role or the information is unavailable.</p><div className="mt-4 grid gap-5 sm:grid-cols-2"><Field label="Imam name" value={form.imamName} onChange={(v) => update("imamName", v)} placeholder="Optional" /><Field label="Mutawalli name" value={form.mutawalliName} onChange={(v) => update("mutawalliName", v)} placeholder="Optional" /></div></div>
             <div className="sm:col-span-2 rounded-2xl border bg-emerald-950/[.025] p-4 dark:bg-white/[.025]"><p className="text-[15px] font-bold">Maktab, Janazah and facilities <span className="font-normal text-slate-400">(optional)</span></p><p className="mt-1 text-[13px] leading-6 text-slate-500">Record what is genuinely available. These details can be updated later by the verified Mosque Manager.</p><div className="mt-4 grid gap-4 sm:grid-cols-2"><label className="flex min-h-11 items-center gap-3 text-[14px] font-semibold"><input type="checkbox" checked={form.maktabAvailable} onChange={(e) => update("maktabAvailable", e.target.checked)} className="h-5 w-5 accent-emerald-900" />Maktab available</label><label className="flex min-h-11 items-center gap-3 text-[14px] font-semibold"><input type="checkbox" checked={form.janazahAvailable} onChange={(e) => update("janazahAvailable", e.target.checked)} className="h-5 w-5 accent-emerald-900" />Janazah facility available</label><label className="flex min-h-11 items-center gap-3 text-[14px] font-semibold"><input type="checkbox" checked={form.charpaiAvailable} onChange={(e) => update("charpaiAvailable", e.target.checked)} className="h-5 w-5 accent-emerald-900" />Charpai available</label>{form.charpaiAvailable && <Field label="Number of charpais" type="number" value={form.charpaiCount} onChange={(v) => update("charpaiCount", v)} placeholder="e.g. 4" />}{form.maktabAvailable && <div className="sm:col-span-2"><Field label="Maktab details" value={form.maktabDetails} onChange={(v) => update("maktabDetails", v)} placeholder="Timings, age group or contact (optional)" /></div>}<div className="sm:col-span-2"><Field label="Other facilities" value={form.facilities} onChange={(v) => update("facilities", v)} placeholder="Wudu area, Women’s prayer area, Parking (comma separated)" /></div></div></div>
           </div>
@@ -251,7 +265,9 @@ export default function ZimmedarRegistration() {
           {error && <ErrorMessage message={error} />}<div className="mt-7 flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between"><button type="button" onClick={() => saveDraft()} className="secondary-button">Save local draft</button><button disabled={busy || existingRequest} className="primary-button">{busy ? <><LoaderCircle size={16} className="animate-spin" />Please wait…</> : <>{user ? "Submit verification request" : "Create account & verify email"}<ArrowRight size={16} /></>}</button></div>{draftSaved && <p className="mt-3 text-right text-[13px] text-emerald-700 dark:text-champagne">Draft saved only on this device. Your password was not saved.</p>}
         </form>}
         {step === "verify-email" && <div><button type="button" onClick={() => setStep("details")} className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500"><ArrowLeft size={14} />Edit details</button><div className="mt-7 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><Mail size={20} /></div><p className="eyebrow mt-6">Verify your account</p><h2 className="mt-2 font-display text-[25px] font-bold">Check your email inbox</h2><p className="mt-3 text-sm leading-7 text-slate-500">We sent a verification link to <strong>{user?.email ?? form.email}</strong>. Open that link, return here, and confirm. Your mosque request will only be submitted after email verification.</p>{error && <ErrorMessage message={error} />}<div className="mt-7 flex flex-col gap-3 sm:flex-row"><button onClick={checkEmailAndSubmit} disabled={busy} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}I’ve verified my email</button><button onClick={resendVerification} disabled={busy} className="secondary-button">Resend email</button></div><p className="mt-5 text-[11px] leading-5 text-slate-400">No SMS or paid verification is used. If the email does not arrive, check spam or try another email account.</p></div>}
-        {step === "submitted" && <div className="py-6 text-center"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"><CheckCircle2 size={31} /></div><p className="eyebrow mt-7">Request received</p><h2 className="mt-2 font-display text-3xl font-bold">Your request is pending review.</h2><p className="mx-auto mt-4 max-w-md text-sm leading-7 text-slate-500">Your email is verified. The admin team will independently contact the mosque committee before making a decision. Email verification alone does not prove mosque authority.</p><div className="mx-auto mt-7 max-w-md rounded-2xl border bg-emerald-950/[.025] p-5 text-left dark:bg-white/[.025]"><div className="flex gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-champagne-dark" /><div><p className="text-sm font-bold">What happens next?</p><p className="mt-1 text-xs leading-5 text-slate-500">We verify your role with the mosque committee. If approved, your account receives a unique Mosque ID and restricted access. If more evidence is needed, the request appears in your account status and review conversation when you sign in.</p></div></div></div><Link href="/manager/login" className="primary-button mt-8">Sign in to view status<ArrowRight size={16} /></Link></div>}
+        {step === "submitted" && <div className="py-6 text-center"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"><CheckCircle2 size={31} /></div><p className="eyebrow mt-7">Request received</p><h2 className="mt-2 font-display text-3xl font-bold">Your request is pending review.</h2><p className="mx-auto mt-4 max-w-md text-sm leading-7 text-slate-500">Your email is verified. The admin team will independently contact the mosque committee before making a decision. Email verification alone does not prove mosque authority.</p><div className="mx-auto mt-7 max-w-md rounded-2xl border bg-emerald-950/[.025] p-5 text-left dark:bg-white/[.025]"><div className="flex gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-champagne-dark" /><div><p className="text-sm font-bold">What happens next?</p><p className="mt-1 text-xs leading-5 text-slate-500">We verify your role with the mosque committee. If approved, your account receives a unique Mosque ID and restricted access. If more evidence is needed, the request appears in your account status and review conversation when you sign in.</p></div></div></div>
+          {sheetsSaved !== null && <div className={cn("mx-auto mt-3 flex max-w-md items-start gap-2.5 rounded-2xl border p-4 text-left text-xs leading-5", sheetsSaved ? "border-emerald-600/20 bg-emerald-50 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100" : "border-amber-500/20 bg-amber-50 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100")}>{sheetsSaved ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <CircleAlert size={16} className="mt-0.5 shrink-0" />}<span>{sheetsSaved ? "Your verification request was saved automatically to the secure Google Sheet." : "Your request is saved, but the automatic Google Sheets mirror could not be confirmed. The Super Admin can check the Sheets connection."}</span></div>}
+          <Link href="/manager/login" className="primary-button mt-8">Sign in to view status<ArrowRight size={16} /></Link></div>}
       </section>
     </main>
   </div>;

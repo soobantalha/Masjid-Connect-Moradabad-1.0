@@ -45,6 +45,8 @@ export interface PrayerSchedule {
   source: "mosque-verified" | "calculated-estimate";
   updatedBy?: string;
   updatedAt?: string;
+  /** True when Maghrib is advanced by the Super Admin's daily automation. */
+  maghribAutomatic?: boolean;
 }
 
 export interface MosqueEvent {
@@ -117,6 +119,9 @@ export interface ZimmedarRequest {
   charpaiCount?: number;
   facilities?: string[];
   mosqueOfficialPhone?: string;
+  googleMapsUrl?: string;
+  latitude?: number;
+  longitude?: number;
   locality?: string;
   ownerUid?: string;
   mosqueId?: string | null;

@@ -8,6 +8,7 @@ import {
   type AdminRole,
 } from "@/lib/admin-permissions";
 import { serializeRecord } from "@/lib/server-records";
+import { deleteAdminTeamMemberDirect, syncAdminTeamMemberDirect } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -102,7 +103,8 @@ export async function POST(request: Request) {
         createdAt: FieldValue.serverTimestamp(),
       });
       const saved = await ref.get();
-      return jsonResponse({ success: true, member: serializeRecord({ id, ...saved.data() }) });
+      const sheetsSynced = await syncAdminTeamMemberDirect(id);
+      return jsonResponse({ success: true, sheetsSynced, member: serializeRecord({ id, ...saved.data() }) });
     }
 
     const ref = db.collection("admin_team_members").doc(body.data.id);
@@ -124,7 +126,8 @@ export async function POST(request: Request) {
         oldValues: previous,
         createdAt: FieldValue.serverTimestamp(),
       });
-      return jsonResponse({ success: true, id: body.data.id });
+      const sheetsSynced = await deleteAdminTeamMemberDirect(body.data.id);
+      return jsonResponse({ success: true, sheetsSynced, id: body.data.id });
     }
 
     await ref.set({
@@ -147,7 +150,8 @@ export async function POST(request: Request) {
       newValues: { status: body.data.status },
       createdAt: FieldValue.serverTimestamp(),
     });
-    return jsonResponse({ success: true, id: body.data.id, status: body.data.status });
+    const sheetsSynced = await syncAdminTeamMemberDirect(body.data.id);
+    return jsonResponse({ success: true, sheetsSynced, id: body.data.id, status: body.data.status });
   } catch (error) {
     if (error instanceof AccessError) return jsonResponse({ error: error.message }, { status: error.status });
     console.error("Admin team update failed", error instanceof Error ? error.message : "unknown error");

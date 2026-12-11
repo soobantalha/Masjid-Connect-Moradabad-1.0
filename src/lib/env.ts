@@ -58,11 +58,29 @@ export const missingFirebaseConfig = Object.entries(requiredFirebaseConfig)
   .filter(([, value]) => !value)
   .map(([key]) => key);
 
+// Canonical URLs must never point search engines at a deployment-local host in
+// production. Prefer the explicitly configured domain, then Vercel's stable
+// production/deployment host, and only use localhost during local development.
+const vercelProductionUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+const vercelDeploymentUrl = process.env.VERCEL_URL?.trim();
+const configuredSiteUrl = env.NEXT_PUBLIC_SITE_URL;
+const configuredIsLocal = Boolean(
+  configuredSiteUrl && /^(localhost|127\.0\.0\.1)(?::\d+)?$/i.test(new URL(configuredSiteUrl).host),
+);
+// A copied .env.example must not make a production sitemap point at localhost.
+const usableConfiguredUrl = configuredSiteUrl && !(process.env.NODE_ENV === "production" && configuredIsLocal)
+  ? configuredSiteUrl
+  : undefined;
+const productionFallback = "https://masjidconnectmbd.vercel.app";
 export const siteUrl = new URL(
-  env.NEXT_PUBLIC_SITE_URL ??
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : "http://localhost:3000"),
+  usableConfiguredUrl ??
+    (vercelProductionUrl
+      ? `https://${vercelProductionUrl.replace(/^https?:\/\//, "")}`
+      : vercelDeploymentUrl
+        ? `https://${vercelDeploymentUrl.replace(/^https?:\/\//, "")}`
+        : process.env.NODE_ENV === "production"
+          ? productionFallback
+          : "http://localhost:3000"),
 );
 
 export const vapidKey = env.NEXT_PUBLIC_FIREBASE_VAPID_KEY;

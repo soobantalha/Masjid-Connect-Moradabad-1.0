@@ -27,6 +27,10 @@ vi.mock("firebase-admin/messaging", () => ({
 }));
 const sheets = vi.hoisted(() => ({
   writeAnnouncementDirect: vi.fn(async () => ({ spreadsheetId: "sheet", tab: "ANNOUNCEMENTS", row: 2 })),
+  writeGlobalEventDirect: vi.fn(async () => ({ spreadsheetId: "sheet", tab: "CITY_EVENTS", row: 2 })),
+  deleteGlobalEventDirect: vi.fn(async () => true),
+  writeNotificationDirect: vi.fn(async () => ({ spreadsheetId: "sheet", tab: "NOTIFICATIONS", row: 2 })),
+  syncMosqueDirect: vi.fn(async () => true),
   readAnnouncementsFromSheets: vi.fn(async () => []),
   deleteAnnouncementDirect: vi.fn(async () => true),
   updateAnnouncementStatusDirect: vi.fn(async () => true),
@@ -34,6 +38,8 @@ const sheets = vi.hoisted(() => ({
   deleteMosqueEventDirect: vi.fn(async () => true),
   updateMosqueEventStatusDirect: vi.fn(async () => true),
   recordManagerActivityDirect: vi.fn(async () => ({ row: 2 })),
+  writeAdminSettingsDirect: vi.fn(async () => ({ spreadsheetId: "sheet", tab: "PLATFORM_SETTINGS", row: 2 })),
+  writeAdSettingsDirect: vi.fn(async () => ({ spreadsheetId: "sheet", tab: "AD_SETTINGS", row: 2 })),
 }));
 vi.mock("@/lib/google-sheets", () => sheets);
 vi.mock("@/lib/privileged-auth", () => {
@@ -113,6 +119,31 @@ describe("Super Admin server-side publishing", () => {
     }));
     expect(response.status).toBe(400);
     expect(mocks.genericRef.set).not.toHaveBeenCalled();
+  });
+
+  it("automatically mirrors valid global settings to Google Sheets", async () => {
+    const response = await POST(post({
+      action: "updateAdminSettings",
+      settings: {
+        reminderDays: 3,
+        warningDays: 7,
+        inactiveDays: 15,
+        reliabilityWeights: { verification: 25, freshness: 30, activity: 15, completeness: 20, events: 10 },
+        calculationMethod: "Karachi (Fajr 18°, Isha 18°)",
+        asrMethod: "Hanafi",
+        adsWeb: false,
+        testAds: true,
+        autoMaghrib: true,
+        autoMaghribJamaat: true,
+        maghribAdjustmentMinutes: 0,
+      },
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true });
+    expect(sheets.writeAdminSettingsDirect).toHaveBeenCalledWith(expect.objectContaining({
+      autoMaghrib: true,
+      maghribAdjustmentMinutes: 0,
+    }), "admin-uid");
   });
 
   it("publishes a city-wide announcement without attaching a mosque", async () => {

@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getFirebaseAdminAuth, getFirebaseAdminDb } from "@/lib/firebase-admin";
 import { isTrustedMutation, jsonResponse, readJsonBody } from "@/lib/http";
 import { reviewThreadRequestSchema } from "@/lib/schemas";
+import { syncZimmedarRequestDirect } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -114,7 +115,8 @@ export async function POST(request: Request) {
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
     await batch.commit();
-    return jsonResponse({ success: true, status: "pending" });
+    const sheetsSynced = await syncZimmedarRequestDirect(user.uid);
+    return jsonResponse({ success: true, status: "pending", sheetsSynced });
   } catch (error) {
     if (error instanceof ThreadError) return jsonResponse({ error: error.message }, { status: error.status });
     console.error("Mosque Manager review thread failed", error instanceof Error ? error.message : "unknown error");

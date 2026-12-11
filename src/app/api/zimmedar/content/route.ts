@@ -1,7 +1,7 @@
 import { requireActiveZimmedarAccess, AccessError } from "@/lib/privileged-auth";
 import { jsonResponse } from "@/lib/http";
-import { dateKeyInMoradabad } from "@/lib/prayer";
 import { serializeRecord } from "@/lib/server-records";
+import { getSchedule } from "@/lib/server-data";
 import { readAnnouncementsFromSheets, readMosqueEventsFromSheets } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
@@ -17,12 +17,12 @@ export async function GET() {
   try {
     const { uid, mosqueId, db } = await requireActiveZimmedarAccess();
     const mosqueRef = db.collection("mosques").doc(mosqueId);
-    const [mosqueSnap, directEvents, directAnnouncements, logSnap, scheduleSnap] = await Promise.all([
+    const [mosqueSnap, directEvents, directAnnouncements, logSnap, schedule] = await Promise.all([
       mosqueRef.get(),
       readMosqueEventsFromSheets({ mosqueId, includeAll: true }),
       readAnnouncementsFromSheets({ mosqueId, includeAll: true }),
       db.collection("prayer_update_logs").where("mosqueId", "==", mosqueId).limit(200).get(),
-      db.collection("prayer_times").doc(`${mosqueId}_${dateKeyInMoradabad()}`).get(),
+      getSchedule(mosqueId),
     ]);
 
     if (!mosqueSnap.exists) {
@@ -48,9 +48,15 @@ export async function GET() {
         };
       })
       .sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? "")));
-    const schedule = scheduleSnap.exists ? serializeRecord(scheduleSnap.data()) : null;
-
-    return jsonResponse({ mosque, events, announcements, logs, timings: schedule?.timings ?? null });
+    return jsonResponse({
+      mosque,
+      events,
+      announcements,
+      logs,
+      timings: schedule.timings,
+      scheduleSource: schedule.source,
+      scheduleDate: schedule.date,
+    });
   } catch (error) {
     if (error instanceof AccessError) return jsonResponse({ error: error.message }, { status: error.status });
     console.error("Unable to load Mosque Manager content", error instanceof Error ? error.message : "unknown error");

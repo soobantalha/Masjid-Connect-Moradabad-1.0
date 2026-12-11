@@ -8,6 +8,7 @@ import { isTrustedMutation, jsonResponse, readJsonBody } from "@/lib/http";
 import { zimmedarAdminActionSchema } from "@/lib/schemas";
 import { AccessError, requireAdminAccess } from "@/lib/privileged-auth";
 import { canAdmin } from "@/lib/admin-permissions";
+import { syncMosqueDirect, syncZimmedarAccountDirect, syncZimmedarRequestDirect } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -93,7 +94,8 @@ export async function POST(request: Request) {
         newValues: { status },
         createdAt: FieldValue.serverTimestamp(),
       });
-      return jsonResponse({ success: true, status });
+      const sheetsSynced = await syncZimmedarAccountDirect(uid);
+      return jsonResponse({ success: true, status, sheetsSynced });
     }
 
     if (body.data.action === "getThread") {
@@ -167,7 +169,11 @@ export async function POST(request: Request) {
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
       await batch.commit();
-      return jsonResponse({ success: true });
+      const [requestSaved, accountSaved] = await Promise.all([
+        syncZimmedarRequestDirect(requestId),
+        syncZimmedarAccountDirect(ownerUid),
+      ]);
+      return jsonResponse({ success: true, sheetsSynced: requestSaved && accountSaved });
     }
 
     const { requestId, decision, reason } = body.data;
@@ -197,6 +203,10 @@ export async function POST(request: Request) {
       if (initialData.status === "approved") {
         if (typeof initialData.mosqueId !== "string") throw new ActionError("The approved mosque is missing.", 409);
         await auth.setCustomUserClaims(initialData.ownerUid, { role: "zimmedar", mosqueId: initialData.mosqueId });
+        await Promise.all([
+          syncZimmedarRequestDirect(requestId),
+          syncZimmedarAccountDirect(initialData.ownerUid),
+        ]);
         return jsonResponse({ success: true, status: decision, mosqueId: initialData.mosqueId });
       }
     }
@@ -231,6 +241,9 @@ export async function POST(request: Request) {
           city: data.city ?? "Moradabad",
           state: data.state ?? "Uttar Pradesh",
           phone: data.mosqueOfficialPhone ?? null,
+          googleMapsUrl: data.googleMapsUrl ?? null,
+          latitude: typeof data.latitude === "number" ? data.latitude : null,
+          longitude: typeof data.longitude === "number" ? data.longitude : null,
           imamName: data.imamName ?? null,
           mutawalliName: data.mutawalliName ?? null,
           maktabAvailable: data.maktabAvailable === true,
@@ -258,13 +271,6 @@ export async function POST(request: Request) {
           nextVerificationAt: Timestamp.fromDate(new Date(Date.now() + 365 * 86400000)),
           updatedAt: FieldValue.serverTimestamp(),
         }, { merge: true });
-        transaction.set(db.collection("sheets_sync_queue").doc(), {
-          type: "create_mosque_workbook",
-          mosqueId,
-          status: "pending",
-          attempts: 0,
-          createdAt: FieldValue.serverTimestamp(),
-        });
       }
 
       // Keep the private profile's review state in sync with the request.
@@ -322,11 +328,14 @@ export async function POST(request: Request) {
 
     if (decision === "approved" && mosqueId) {
       await auth.setCustomUserClaims(ownerUid, { role: "zimmedar", mosqueId });
-      const { syncMosqueDirect } = await import("@/lib/google-sheets");
       await syncMosqueDirect(mosqueId);
     }
+    const [requestSaved, accountSaved] = await Promise.all([
+      syncZimmedarRequestDirect(requestId),
+      syncZimmedarAccountDirect(ownerUid),
+    ]);
 
-    return jsonResponse({ success: true, status: decision, mosqueId });
+    return jsonResponse({ success: true, status: decision, mosqueId, sheetsSynced: requestSaved && accountSaved });
   } catch (error) {
     if (error instanceof ActionError) return jsonResponse({ error: error.message }, { status: error.status });
     console.error("Mosque Manager admin action failed", error instanceof Error ? error.message : "unknown error");

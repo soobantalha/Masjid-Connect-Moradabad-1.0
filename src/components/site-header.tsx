@@ -86,6 +86,7 @@ export function SiteHeader() {
             <NavLink href="/home" active={pathname === "/home"}>Home</NavLink>
             <NavLink href="/explore" active={pathname === "/explore" || pathname.startsWith("/mosques")}>Explore</NavLink>
             <NavLink href="/events" active={pathname === "/events"}>{t(locale, "events")}</NavLink>
+            <NavLink href="/ramzan" active={pathname === "/ramzan"}>Ramzan</NavLink>
             <NavLink href="/about" active={pathname === "/about"}>{t(locale, "about")}</NavLink>
           </nav>
 
@@ -174,6 +175,7 @@ export function SiteHeader() {
               <MobileLink href="/explore" icon={Compass}>Explore</MobileLink>
               <MobileLink href="/mosques" icon={MapPin}>{t(locale, "directory")}</MobileLink>
               <MobileLink href="/events" icon={CalendarDays}>{t(locale, "events")}</MobileLink>
+              <MobileLink href="/ramzan" icon={Moon}>Ramzan & Eid</MobileLink>
               <MobileLink href="/about" icon={ShieldCheck}>{t(locale, "about")}</MobileLink>
               <MobileLink href="/settings" icon={Settings}>Settings & preferences</MobileLink>
             </nav>
@@ -188,7 +190,7 @@ export function SiteHeader() {
 
             <div className="mt-4 rounded-[22px] border bg-white/65 p-3 dark:bg-white/[.04]">
               <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-[.12em] text-slate-400">Language</p>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {languages.map((language) => (
                   <button
                     key={language.id}

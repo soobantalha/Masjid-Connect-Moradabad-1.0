@@ -38,6 +38,12 @@ vi.mock("@/lib/firebase-admin", () => ({
   getFirebaseAdminAuth: () => mocks.auth,
   getFirebaseAdminDb: () => mocks.db,
 }));
+const sheets = vi.hoisted(() => ({
+  syncMosqueDirect: vi.fn(async () => true),
+  syncZimmedarRequestDirect: vi.fn(async () => true),
+  syncZimmedarAccountDirect: vi.fn(async () => true),
+}));
+vi.mock("@/lib/google-sheets", () => sheets);
 
 import { POST } from "@/app/api/admin/zimmedar-actions/route";
 

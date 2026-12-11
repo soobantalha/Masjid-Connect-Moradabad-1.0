@@ -14,6 +14,10 @@ export const MASTER_SHEETS = [
   "VISITOR_PROFILES",
   "ANNOUNCEMENTS",
   "MANAGER_EVENTS",
+  "CITY_EVENTS",
+  "PLATFORM_SETTINGS",
+  "TEAM_ACCESS",
+  "AD_SETTINGS",
   "MANAGER_ACTIVITY",
   "PRAYER_LOGS",
   "VERIFICATION",
@@ -77,6 +81,9 @@ function humanizeHeader(header: string) {
     lastMessageAt: "Last Message At",
     jamaat: "Jamaat",
     azaan: "Azaan",
+    mapLink: "Google Maps Location",
+    googleMapsUrl: "Google Maps Link",
+    mosqueOfficialPhone: "Private Official Phone",
   };
   if (labels[header]) return labels[header];
   const spaced = header.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
@@ -109,6 +116,7 @@ function sheetDisplayName(title: string) {
     PRAYER_LOGS: "Prayer Update History",
     VERIFICATION: "Manager Verification",
     EVENTS: "Community Events",
+    CITY_EVENTS: "City Events",
     NOTIFICATIONS: "Notifications",
     AUDIT_LOGS: "Security Audit Log",
     MONTHLY_REPORTS: "Monthly Reports",
@@ -447,25 +455,31 @@ async function writeTable(
   await formatTable(sheets, spreadsheetId, sheetId, displayHeaders, rows.length);
 }
 
+const MOSQUE_DIRECTORY_HEADERS = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "googleMapsUrl", "verified", "active", "zimmedarId", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "updatedAt", "publicPage", "mapLink"];
+
+function mosqueDirectoryRow(mosqueId: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+  const lat = typeof data.latitude === "number" ? data.latitude : null;
+  const lng = typeof data.longitude === "number" ? data.longitude : null;
+  return MOSQUE_DIRECTORY_HEADERS.map((key) => {
+    if (key === "id") return mosqueId;
+    if (key === "publicPage") return hyperlinkCell(publicMosqueUrl(mosqueId), "Open mosque page");
+    if (key === "mapLink") {
+      if (typeof data.googleMapsUrl === "string" && data.googleMapsUrl) return hyperlinkCell(data.googleMapsUrl, "Open map");
+      return lat != null && lng != null
+        ? hyperlinkCell(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`, "Open map")
+        : "Not recorded";
+    }
+    return cell(data[key]);
+  });
+}
+
 async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]; rows: SheetValue[][] }> {
   switch (name) {
     case "MASTER_MASJID": {
       const docs = (await db.collection("mosques").limit(5000).get()).docs
         .sort((a, b) => String(a.data().name ?? "").localeCompare(String(b.data().name ?? "")));
-      const headers = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "verified", "active", "zimmedarId", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "updatedAt", "publicPage", "mapLink"];
-      const rows = docs.map((doc) => {
-        const data = doc.data();
-        const lat = typeof data.latitude === "number" ? data.latitude : null;
-        const lng = typeof data.longitude === "number" ? data.longitude : null;
-        return headers.map((key) => {
-          if (key === "id") return doc.id;
-          if (key === "publicPage") return hyperlinkCell(publicMosqueUrl(doc.id), "Open mosque page");
-          if (key === "mapLink") return lat != null && lng != null
-            ? hyperlinkCell(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`, "Open map")
-            : "Not recorded";
-          return cell(data[key]);
-        });
-      });
+      const headers = [...MOSQUE_DIRECTORY_HEADERS];
+      const rows = docs.map((doc) => mosqueDirectoryRow(doc.id, doc.data()));
       return { headers, rows };
     }
     case "ZIMMEDAR_USERS": {
@@ -528,19 +542,39 @@ async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]
     }
     case "VERIFICATION": {
       const docs = (await db.collection("zimmedar_requests").limit(5000).get()).docs;
-      const headers = ["id", "fullName", "email", "emailVerified", "authProvider", "mobilePrivate", "mosqueName", "mosqueAddress", "applicantRole", "position", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "status", "reviewedBy", "reviewedAt", "mosqueId", "createdAt", "submitterEmailLink"];
-      const rows = docs.map((doc) => {
-        const data = doc.data();
-        const email = typeof data.email === "string" ? data.email : "";
-        return headers.map((key) => {
-          if (key === "id") return doc.id;
-          if (key === "submitterEmailLink") return email
-            ? hyperlinkCell(`mailto:${encodeURIComponent(email)}`, "Email submitter")
-            : "Not recorded";
-          return cell(data[key]);
-        });
-      });
+      const headers = [...VERIFICATION_HEADERS];
+      const rows = docs.map((doc) => verificationSheetRow(doc.id, doc.data()));
       return { headers, rows };
+    }
+    case "CITY_EVENTS": {
+      const docs = (await db.collection("global_events").limit(5000).get()).docs;
+      return {
+        headers: [...GLOBAL_EVENT_HEADERS],
+        rows: docs.map((doc) => globalEventRow({ id: doc.id, ...(doc.data() as Omit<DirectGlobalEventInput, "id">) })),
+      };
+    }
+    case "PLATFORM_SETTINGS": {
+      const snap = await db.collection("admin_settings").doc("global").get();
+      const values: Record<string, unknown> = { ...(snap.data() ?? {}), id: "global" };
+      return {
+        headers: [...ADMIN_SETTINGS_HEADERS],
+        rows: [ADMIN_SETTINGS_HEADERS.map((key) => cell(values[key]))],
+      };
+    }
+    case "AD_SETTINGS": {
+      const snap = await db.collection("admin_settings").doc("ads").get();
+      const values: Record<string, unknown> = { ...(snap.data() ?? {}), id: "ads" };
+      return {
+        headers: [...AD_SETTINGS_HEADERS],
+        rows: [AD_SETTINGS_HEADERS.map((key) => cell(values[key]))],
+      };
+    }
+    case "TEAM_ACCESS": {
+      const docs = (await db.collection("admin_team_members").limit(1000).get()).docs;
+      return {
+        headers: [...TEAM_ACCESS_HEADERS],
+        rows: docs.map((doc) => teamAccessRow(doc.id, doc.data())),
+      };
     }
     case "EVENTS": {
       const [managerEvents, global] = await Promise.all([
@@ -652,15 +686,18 @@ async function writeMosqueData(
     readAnnouncementsFromSheets({ mosqueId, includeAll: true }),
   ]);
 
-  const profileHeaders = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "verified", "active", "zimmedarId", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "updatedAt", "publicPage", "mapLink"];
+  const profileHeaders = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "googleMapsUrl", "verified", "active", "zimmedarId", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "updatedAt", "publicPage", "mapLink"];
   const lat = typeof mosque.latitude === "number" ? mosque.latitude : null;
   const lng = typeof mosque.longitude === "number" ? mosque.longitude : null;
   const profileRows = [profileHeaders.map((key) => {
     if (key === "id") return mosqueId;
     if (key === "publicPage") return hyperlinkCell(publicMosqueUrl(mosqueId), "Open mosque page");
-    if (key === "mapLink") return lat != null && lng != null
-      ? hyperlinkCell(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`, "Open map")
-      : "Not recorded";
+    if (key === "mapLink") {
+      if (typeof mosque.googleMapsUrl === "string" && mosque.googleMapsUrl) return hyperlinkCell(mosque.googleMapsUrl, "Open map");
+      return lat != null && lng != null
+        ? hyperlinkCell(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`, "Open map")
+        : "Not recorded";
+    }
     return cell(mosque[key]);
   })];
   const scheduleRows = rowsFrom(scheduleSnap.docs, ["date", "source", "timings", "updatedBy", "updatedAt"]);
@@ -732,6 +769,20 @@ export async function syncMosqueDirect(mosqueId: string): Promise<boolean> {
   if (!target) return false;
   try {
     await writeMosqueData(db, sheetsClient(), mosqueId, target);
+    // Keep the master directory row current as well as the mosque's own tabs.
+    // This is what removes the need for a later manual dashboard sync.
+    if (masterId) {
+      const mosque = await db.collection("mosques").doc(mosqueId).get();
+      if (mosque.exists) {
+        await upsertDirectRow(
+          masterId,
+          "MASTER_MASJID",
+          MOSQUE_DIRECTORY_HEADERS,
+          mosqueId,
+          mosqueDirectoryRow(mosqueId, mosque.data() ?? {}),
+        );
+      }
+    }
     return true;
   } catch (error) {
     console.error("Direct mosque Sheet sync failed", error instanceof Error ? error.message : "unknown error");
@@ -1408,7 +1459,7 @@ export async function updateAnnouncementStatusDirect(id: string, status: "publis
 
 
 /** Deletes one manager-owned row from a direct operational worksheet. */
-async function deleteDirectRow(tab: "ANNOUNCEMENTS" | "MANAGER_EVENTS", id: string): Promise<boolean> {
+async function deleteDirectRow(tab: string, id: string): Promise<boolean> {
   const target = directMasterTarget(tab);
   const sheets = sheetsClient();
   const metadata = await withRetry(() => sheets.spreadsheets.get({
@@ -1977,4 +2028,429 @@ export async function syncGoogleSheets(actorId: string, actor?: { email?: string
   } finally {
     await lockRef.set({ status: "idle", finishedAt: FieldValue.serverTimestamp() }, { merge: true });
   }
+}
+
+const VERIFICATION_HEADERS = [
+  "id",
+  "fullName",
+  "email",
+  "emailVerified",
+  "authProvider",
+  "mobilePrivate",
+  "mosqueName",
+  "mosqueAddress",
+  "locality",
+  "city",
+  "state",
+  "applicantRole",
+  "position",
+  "imamName",
+  "mutawalliName",
+  "maktabAvailable",
+  "maktabDetails",
+  "janazahAvailable",
+  "charpaiAvailable",
+  "charpaiCount",
+  "facilities",
+  "mosqueOfficialPhone",
+  "googleMapsUrl",
+  "latitude",
+  "longitude",
+  "status",
+  "reviewedBy",
+  "reviewedAt",
+  "mosqueId",
+  "lastMessage",
+  "lastMessageAt",
+  "createdAt",
+  "updatedAt",
+  "submitterEmailLink",
+  "mapLink",
+] as const;
+
+const MANAGER_USER_HEADERS = [
+  "id",
+  "displayName",
+  "email",
+  "emailVerified",
+  "authProvider",
+  "mobilePrivate",
+  "role",
+  "status",
+  "mosqueId",
+  "approvedAt",
+  "nextVerificationAt",
+  "updatedAt",
+  "emailLink",
+] as const;
+
+function verificationSheetRow(id: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+  const email = typeof data.email === "string" ? data.email : "";
+  const mapsUrl = typeof data.googleMapsUrl === "string" ? data.googleMapsUrl : "";
+  const latitude = typeof data.latitude === "number" ? data.latitude : null;
+  const longitude = typeof data.longitude === "number" ? data.longitude : null;
+  const values: Record<string, unknown> = { ...data, id };
+  return VERIFICATION_HEADERS.map((key) => {
+    if (key === "submitterEmailLink") {
+      return email ? hyperlinkCell(`mailto:${encodeURIComponent(email)}`, "Email submitter") : "Not recorded";
+    }
+    if (key === "mapLink") {
+      if (mapsUrl) return hyperlinkCell(mapsUrl, "Open mosque location");
+      if (latitude != null && longitude != null) {
+        return hyperlinkCell(
+          `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${latitude},${longitude}`)}`,
+          "Open mosque location",
+        );
+      }
+      return "Not recorded";
+    }
+    return cell(values[key]);
+  });
+}
+
+function managerUserSheetRow(id: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+  const email = typeof data.email === "string" ? data.email : "";
+  const values: Record<string, unknown> = { ...data, id };
+  return MANAGER_USER_HEADERS.map((key) => {
+    if (key === "emailLink") {
+      return email ? hyperlinkCell(`mailto:${encodeURIComponent(email)}`, "Email manager") : "Not recorded";
+    }
+    return cell(values[key]);
+  });
+}
+
+/**
+ * Creates or updates one row without clearing the rest of a worksheet. This is
+ * used for automatic, per-entry Google Sheets persistence.
+ */
+async function upsertDirectRow(
+  spreadsheetId: string,
+  tab: string,
+  headers: readonly string[],
+  id: string,
+  row: SheetValue[],
+): Promise<number> {
+  const sheets = sheetsClient();
+  const displayHeaders = headers.map(humanizeHeader);
+  const sheetId = await ensureTab(sheets, spreadsheetId, tab, displayHeaders, 100);
+  const existing = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `${quoteTab(tab)}!A2:A`,
+    majorDimension: "COLUMNS",
+  }));
+  const ids = existing.data.values?.[0] ?? [];
+  const index = ids.findIndex((value) => String(value) === id);
+  let rowNumber: number;
+  if (index >= 0) {
+    rowNumber = index + 2;
+    await withRetry(() => sheets.spreadsheets.values.update({
+      spreadsheetId,
+      range: `${quoteTab(tab)}!A${rowNumber}`,
+      valueInputOption: "USER_ENTERED",
+      requestBody: { values: [row.map(spreadsheetCell)] },
+    }));
+  } else {
+    const response = await withRetry(() => sheets.spreadsheets.values.append({
+      spreadsheetId,
+      range: `${quoteTab(tab)}!A:A`,
+      valueInputOption: "USER_ENTERED",
+      insertDataOption: "INSERT_ROWS",
+      requestBody: { values: [row.map(spreadsheetCell)] },
+    }));
+    const match = (response.data.updates?.updatedRange ?? "").match(/!A(\d+)/);
+    rowNumber = match ? Number(match[1]) : ids.length + 2;
+  }
+  if (sheetId != null) {
+    try {
+      await formatTable(sheets, spreadsheetId, sheetId, displayHeaders, Math.max(rowNumber - 1, 1));
+    } catch (error) {
+      console.error(`Unable to format ${tab}`, error instanceof Error ? error.message : "unknown error");
+    }
+  }
+  return rowNumber;
+}
+
+/** Automatically mirrors a manager verification submission/decision. */
+export async function syncZimmedarRequestDirect(requestId: string): Promise<boolean> {
+  if (!isSheetsCredentialConfigured() || sheetsCredentialError()) return false;
+  try {
+    const db = getFirebaseAdminDb();
+    if (!db) return false;
+    const snap = await db.collection("zimmedar_requests").doc(requestId).get();
+    if (!snap.exists) return false;
+    const target = directMasterTarget("VERIFICATION");
+    const row = verificationSheetRow(requestId, snap.data() ?? {});
+    await upsertDirectRow(target.spreadsheetId, target.tab, VERIFICATION_HEADERS, requestId, row);
+    return true;
+  } catch (error) {
+    console.error("Automatic manager-request Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+    return false;
+  }
+}
+
+/** Automatically mirrors a manager account/pre-approval profile. */
+export async function syncZimmedarAccountDirect(uid: string): Promise<boolean> {
+  if (!isSheetsCredentialConfigured() || sheetsCredentialError()) return false;
+  try {
+    const db = getFirebaseAdminDb();
+    if (!db) return false;
+    const snap = await db.collection("users").doc(uid).get();
+    if (!snap.exists) return false;
+    const target = directMasterTarget(masterTabTitle("ZIMMEDAR_USERS"));
+    const row = managerUserSheetRow(uid, snap.data() ?? {});
+    await upsertDirectRow(target.spreadsheetId, target.tab, MANAGER_USER_HEADERS, uid, row);
+    return true;
+  } catch (error) {
+    console.error("Automatic manager-account Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+    return false;
+  }
+}
+
+const ADMIN_SETTINGS_HEADERS = [
+  "id",
+  "reminderDays",
+  "warningDays",
+  "inactiveDays",
+  "calculationMethod",
+  "asrMethod",
+  "autoMaghrib",
+  "autoMaghribJamaat",
+  "maghribAdjustmentMinutes",
+  "adsWeb",
+  "testAds",
+  "reliabilityWeights",
+  "updatedAt",
+  "updatedBy",
+] as const;
+
+const TEAM_ACCESS_HEADERS = [
+  "id",
+  "displayName",
+  "email",
+  "role",
+  "permissions",
+  "status",
+  "invitedBy",
+  "createdAt",
+  "updatedAt",
+  "lastLoginAt",
+] as const;
+
+function teamAccessRow(id: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+  const values: Record<string, unknown> = { ...data, id };
+  return TEAM_ACCESS_HEADERS.map((key) => cell(values[key]));
+}
+
+/** Mirrors a delegated admin invitation, permission or status change. */
+export async function syncAdminTeamMemberDirect(id: string): Promise<boolean> {
+  if (!isSheetsCredentialConfigured() || sheetsCredentialError()) return false;
+  try {
+    const db = getFirebaseAdminDb();
+    if (!db) return false;
+    const snap = await db.collection("admin_team_members").doc(id).get();
+    if (!snap.exists) return false;
+    const target = directMasterTarget("TEAM_ACCESS");
+    await upsertDirectRow(
+      target.spreadsheetId,
+      target.tab,
+      TEAM_ACCESS_HEADERS,
+      id,
+      teamAccessRow(id, snap.data() ?? {}),
+    );
+    return true;
+  } catch (error) {
+    console.error("Automatic team-access Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+    return false;
+  }
+}
+
+export async function deleteAdminTeamMemberDirect(id: string): Promise<boolean> {
+  try {
+    return await deleteDirectRow("TEAM_ACCESS", id);
+  } catch (error) {
+    console.error("Automatic team-access Sheet deletion failed", error instanceof Error ? error.message : "unknown error");
+    return false;
+  }
+}
+
+const AD_SETTINGS_HEADERS = [
+  "id",
+  "webEnabled",
+  "testMode",
+  "updatedAt",
+  "updatedBy",
+] as const;
+
+/** Mirrors advertising controls whenever the Super Admin saves them. */
+export async function writeAdSettingsDirect(input: {
+  webEnabled: boolean;
+  testMode: boolean;
+  updatedBy?: string | null;
+}) {
+  const target = directMasterTarget("AD_SETTINGS");
+  const values = {
+    id: "ads",
+    webEnabled: input.webEnabled,
+    testMode: input.testMode,
+    updatedAt: new Date().toISOString(),
+    updatedBy: input.updatedBy ?? "",
+  };
+  const row = AD_SETTINGS_HEADERS.map((key) => cell(values[key]));
+  const rowNumber = await upsertDirectRow(
+    target.spreadsheetId,
+    target.tab,
+    AD_SETTINGS_HEADERS,
+    "ads",
+    row,
+  );
+  return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
+}
+
+/** Mirrors global platform controls whenever an administrator saves them. */
+export async function writeAdminSettingsDirect(
+  settings: Record<string, unknown>,
+  updatedBy?: string | null,
+) {
+  const target = directMasterTarget("PLATFORM_SETTINGS");
+  const values: Record<string, unknown> = {
+    ...settings,
+    id: "global",
+    updatedAt: new Date().toISOString(),
+    updatedBy: updatedBy ?? "",
+  };
+  const row = ADMIN_SETTINGS_HEADERS.map((key) => cell(values[key]));
+  const rowNumber = await upsertDirectRow(
+    target.spreadsheetId,
+    target.tab,
+    ADMIN_SETTINGS_HEADERS,
+    "global",
+    row,
+  );
+  return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
+}
+
+/** Removes a deleted mosque from the operational master directory. */
+export async function deleteMosqueFromDirectoryDirect(mosqueId: string): Promise<boolean> {
+  try {
+    return await deleteDirectRow("MASTER_MASJID", mosqueId);
+  } catch (error) {
+    console.error("Automatic mosque-directory Sheet deletion failed", error instanceof Error ? error.message : "unknown error");
+    return false;
+  }
+}
+
+const GLOBAL_EVENT_HEADERS = [
+  "id",
+  "title",
+  "description",
+  "date",
+  "startTime",
+  "endTime",
+  "venue",
+  "city",
+  "status",
+  "createdBy",
+  "createdAt",
+  "updatedAt",
+] as const;
+
+export interface DirectGlobalEventInput {
+  id: string;
+  title: string;
+  description: string;
+  date: string;
+  startTime: string;
+  endTime?: string | null;
+  venue: string;
+  city: string;
+  status: "published" | "draft" | "archived";
+  createdBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+function globalEventRow(input: DirectGlobalEventInput): SheetValue[] {
+  const now = new Date().toISOString();
+  return [
+    input.id,
+    input.title,
+    input.description,
+    input.date,
+    input.startTime,
+    input.endTime ?? "",
+    input.venue,
+    input.city,
+    input.status,
+    input.createdBy ?? "",
+    input.createdAt ?? now,
+    input.updatedAt ?? now,
+  ];
+}
+
+/** Saves a city-wide event to Google Sheets at the moment it is published. */
+export async function writeGlobalEventDirect(input: DirectGlobalEventInput) {
+  const target = directMasterTarget("CITY_EVENTS");
+  const rowNumber = await upsertDirectRow(
+    target.spreadsheetId,
+    target.tab,
+    GLOBAL_EVENT_HEADERS,
+    input.id,
+    globalEventRow(input),
+  );
+  return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
+}
+
+export async function deleteGlobalEventDirect(id: string): Promise<boolean> {
+  return deleteDirectRow("CITY_EVENTS", id);
+}
+
+const NOTIFICATION_HEADERS = [
+  "id",
+  "title",
+  "body",
+  "audience",
+  "targetId",
+  "topic",
+  "priority",
+  "status",
+  "messageId",
+  "error",
+  "createdBy",
+  "createdAt",
+  "updatedAt",
+] as const;
+
+export interface DirectNotificationInput {
+  id: string;
+  title: string;
+  body: string;
+  audience: string;
+  targetId: string;
+  topic: string;
+  priority: string;
+  status: string;
+  messageId?: string | null;
+  error?: string | null;
+  createdBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}
+
+/** Mirrors admin-composed notification records at send time. */
+export async function writeNotificationDirect(input: DirectNotificationInput) {
+  const target = directMasterTarget("NOTIFICATIONS");
+  const now = new Date().toISOString();
+  const row = NOTIFICATION_HEADERS.map((key) => {
+    if (key === "createdAt") return input.createdAt ?? now;
+    if (key === "updatedAt") return input.updatedAt ?? now;
+    return cell(input[key] ?? "");
+  });
+  const rowNumber = await upsertDirectRow(
+    target.spreadsheetId,
+    target.tab,
+    NOTIFICATION_HEADERS,
+    input.id,
+    row,
+  );
+  return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
 }

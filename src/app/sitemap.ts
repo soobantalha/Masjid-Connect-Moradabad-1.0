@@ -11,18 +11,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/explore",
     "/mosques",
     "/events",
+    "/ramzan",
     "/about",
-    "/settings",
+    "/contact",
     "/privacy",
     "/terms",
     "/advertising-disclosure",
   ];
+  const daily = new Set(["", "/home", "/explore", "/mosques"]);
+  const priority: Record<string, number> = {
+    "": 1,
+    "/home": 0.9,
+    "/explore": 0.9,
+    "/mosques": 0.9,
+    "/ramzan": 0.7,
+    "/events": 0.7,
+  };
   return [
     ...staticRoutes.map((path) => ({
       url: new URL(path, siteUrl).toString(),
       lastModified: now,
-      changeFrequency: path === "" || path === "/explore" || path === "/mosques" ? ("daily" as const) : ("monthly" as const),
-      priority: path === "" ? 1 : path === "/explore" || path === "/mosques" ? 0.9 : 0.5,
+      changeFrequency: daily.has(path) ? ("daily" as const) : ("monthly" as const),
+      priority: priority[path] ?? 0.5,
     })),
     ...mosques.map((mosque) => ({
       url: new URL(`/mosques/${mosque.id}`, siteUrl).toString(),

@@ -173,7 +173,7 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
         </section>
       </div>
 
-      <aside className="space-y-5"><PrivacyNote /><div className="solid-card rounded-[24px] p-5"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-champagne/15 text-champagne-dark"><ShieldCheck size={21} /></span><h3 className="mt-4 font-display text-[20px] font-bold">Your data controls</h3><p className="mt-2 text-[14px] leading-6 text-slate-500">Clear saved preferences, favourites and the local timetable cache at any time. Remove the synced visitor row first if you also want it deleted from Google Sheets.</p><button onClick={clearLocalData} className="secondary-button mt-4 w-full !text-[14px]"><Trash2 size={16} />Clear local preferences</button></div></aside>
+      <aside className="space-y-5"><PrivacyNote /><div className="solid-card rounded-[24px] p-5"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-champagne/15 text-champagne-dark"><ShieldCheck size={21} /></span><h3 className="mt-4 font-display text-[20px] font-bold">Your data controls</h3><p className="mt-2 text-[14px] leading-6 text-slate-500">Clear saved preferences, favourites and the local daily-prayer cache at any time. Remove the synced visitor row first if you also want it deleted from Google Sheets.</p><button onClick={clearLocalData} className="secondary-button mt-4 w-full !text-[14px]"><Trash2 size={16} />Clear local preferences</button></div></aside>
     </div>
   </div>;
 }

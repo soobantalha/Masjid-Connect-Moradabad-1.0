@@ -2,7 +2,7 @@
 
 **Product:** Masjid Connect Moradabad  
 **Company:** Sooban Talha Technologies  
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 > The first revision section below is the current architecture and verification state. Older sections are retained as historical implementation/deployment notes; where they describe optional visitor profiles or approval-before-Sheets writes, the newer section supersedes them.
 
@@ -15,6 +15,21 @@ The Zimmedar authentication revision remains complete in source: mobile-number O
 A Vercel tracing failure for `.next/server/app/admin/(dashboard)/page_client-reference-manifest.js` was traced to an obsolete empty `src/app/admin/(dashboard)` route-group directory containing only a stale layout. It was removed; `/admin` now has one canonical server-protected `src/app/admin/page.tsx`, with no duplicate route group or client-reference manifest mismatch.
 
 External integrations are not operational until the owner configures and deploys them. Live provider, Firestore deployment, Functions, Sheets and Vercel tests remain credential-dependent. Authentication/Firestore can use Spark, but Cloud Functions cannot be newly deployed on Spark; the no-billing constraint therefore blocks live callable approval/status/scheduled/Sheets Functions until a Spark-compatible server backend is implemented or the owner approves a plan change.
+
+## Site correctness, Ramzan, automatic Maghrib and privacy audit (2026-12-11)
+
+### Implemented and checked in source
+
+- **Canonical/SEO correctness:** `robots.txt` now advertises the canonical host and sitemap, while admin, manager, legacy manager, API, settings and offline routes remain excluded. Production canonical/sitemap URLs can no longer fall back to `localhost`: the app prefers `NEXT_PUBLIC_SITE_URL`, then Vercel's production/deployment host, then the existing production domain. `/ramzan` and `/contact` are in the sitemap with practical frequencies/priorities, and private routes keep `noindex` headers.
+- **Public branding and support:** About and Contact use **soobantalhatechnologies@gmail.com**, **Developed by Sooban Talha Technologies**, and **https://soobantalhatech.xyz**. Shared contact constants keep the footer, About and Contact consistent. The About privacy wording now accurately describes the restricted visitor Sheet.
+- **Ramzan & Eid experience:** added the polished responsive `/ramzan` page, navigation/footer/mobile-dock/command-palette entries, metadata and sitemap entry. It includes a clearly labelled expected-date countdown, Sehri/Iftar/Taraweeh/Eid coming-soon features, an expected Ramzan timeline, an Eid namaz guide, Arabic calligraphy, moon-sighting caveats and links to existing verified services. Dates are planning estimates, not religious announcements.
+- **Google Maps assistance:** manager registration, manager mosque editing and Super Admin mosque editing use the same location assistant. It explains how to share a Maps pin, accepts share links/coordinates, detects coordinates from full Maps URLs, offers a current-location capture with accuracy and permission handling, and provides a direction-pin preview. Map links are mirrored into the private Sheets records.
+- **Timetable removal and persistent manual times:** no monthly-timetable UI remains. A verified manual publication is the persistent base schedule for future dates; Fajr, Sunrise, Dhuhr, Asr and Isha are not recalculated. **Maghrib is the explicit exception:** it is recalculated daily for Moradabad and its valid published Jamaat offset is preserved. Super Admin controls expose enable/pause, Jamaat-offset behaviour and a −15…+15 minute local adjustment with server validation and audit records.
+- **Automatic Google Sheets coverage:** normal website entries save through their server routes without requiring a manual dashboard sync. This covers visitor profiles, manager applications/accounts/review status, team access and successful team sign-ins, mosque approvals/profile edits, prayer publications/corrections/restores, announcements/events/deletions, settings, notifications and manager activity. Account-recovery creation is also mirrored. Admin settings/automation responses report the actual `sheetsSynced` result. Full reconciliation remains available for setup, repairs and historical backfills.
+- **Phone privacy:** the public mosque projection removes `phone` and `zimmedarId` before caching/rendering, the public mosque search API returns only ID/name/locality, and public pages contain no official/manager phone values. Authorised owner/team workspaces and restricted Sheets retain the operational contact details.
+- **Super Admin usability:** Overview includes a complete role/permission matrix, owner operations, location/data-health indicators and Maghrib state. Team & Access provides delegated roles, custom permissions, suspend/restore/remove actions, invite copying, audited server enforcement and direct Sheets mirroring. Prayer monitoring now previews automatic Maghrib values without altering stored manual schedules.
+- **Verification:** `npm test` passed **92/92 tests across 19 files**; `npx tsc --noEmit` passed; the production build passed. Local production checks returned 200 for public, Ramzan, legal, auth and admin-login routes, `/robots.txt`, `/sitemap.xml`, `/ads.txt` and `/app-ads.txt`; `/zimmedar/login` returned 307. Focused Chromium checks covered Ramzan navigation/content, Maps-link coordinate extraction, mobile navigation, Arabic RTL, dark mode and a 320px public/auth route set. No application page errors or horizontal overflow were recorded in those checks.
+- **Still credential-dependent:** live Google Sheets writes, Gmail/FCM delivery, AdSense serving and the deployed production domain must be verified with real credentials, workbook sharing and DNS/environment configuration. Tests and local builds do not prove those external services are live.
 
 ## Premium “Noor” mobile GUI overhaul (2026-12-10)
 

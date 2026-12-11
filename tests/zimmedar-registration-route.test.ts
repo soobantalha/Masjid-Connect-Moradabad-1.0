@@ -34,6 +34,11 @@ vi.mock("@/lib/firebase-admin", () => ({
   getFirebaseAdminAuth: () => mocks.auth,
   getFirebaseAdminDb: () => mocks.db,
 }));
+const sheets = vi.hoisted(() => ({
+  syncZimmedarRequestDirect: vi.fn(async () => true),
+  syncZimmedarAccountDirect: vi.fn(async () => true),
+}));
+vi.mock("@/lib/google-sheets", () => sheets);
 
 import { POST as register } from "@/app/api/zimmedar/registration/route";
 import { POST as account } from "@/app/api/zimmedar/account/route";
@@ -80,7 +85,7 @@ describe("server-side Zimmedar registration and account status", () => {
   it("creates the request and pre-approval profile atomically", async () => {
     const response = await register(post("/api/zimmedar/registration", registration));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: true, existing: false, status: "pending" });
+    expect(await response.json()).toMatchObject({ success: true, existing: false, status: "pending", sheetsSynced: true });
     expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.requestRef, expect.objectContaining({
       ownerUid: "owner-uid",
       fullName: "Test Zimmedar",
@@ -96,6 +101,8 @@ describe("server-side Zimmedar registration and account status", () => {
       status: "pending",
       emailVerified: true,
     }), { merge: true });
+    expect(sheets.syncZimmedarRequestDirect).toHaveBeenCalledWith("owner-uid");
+    expect(sheets.syncZimmedarAccountDirect).toHaveBeenCalledWith("owner-uid");
   });
 
   it("accepts registration when Imam and Mutawalli names are unavailable", async () => {

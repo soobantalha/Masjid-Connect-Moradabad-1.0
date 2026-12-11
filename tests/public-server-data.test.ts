@@ -46,7 +46,7 @@ describe("public server data reads", () => {
     vi.clearAllMocks();
     clearPublicDataCaches();
     mocks.collections.mosques = [
-      { id: "m1", name: "Verified Masjid", address: "Address 1", locality: "Locality", city: "Moradabad", state: "Uttar Pradesh", verified: true, active: true },
+      { id: "m1", name: "Verified Masjid", address: "Address 1", locality: "Locality", city: "Moradabad", state: "Uttar Pradesh", phone: "+91 98765 43210", zimmedarId: "private-manager-uid", verified: true, active: true },
       { id: "m2", name: "Inactive Masjid", address: "Address 2", locality: "Locality", city: "Moradabad", state: "Uttar Pradesh", verified: true, active: false },
     ];
     mocks.collections.announcements = [
@@ -60,6 +60,14 @@ describe("public server data reads", () => {
   it("returns only active verified mosques through the server read", async () => {
     const mosques = await getMosques();
     expect(mosques.map((mosque) => mosque.id)).toEqual(["m1"]);
+  });
+
+  it("never exposes private phone numbers or manager IDs to public clients", async () => {
+    const [mosque] = await getMosques();
+    expect(mosque.phone).toBeUndefined();
+    expect(mosque.zimmedarId).toBeUndefined();
+    expect(JSON.stringify(mosque)).not.toContain("98765");
+    expect(JSON.stringify(mosque)).not.toContain("private-manager-uid");
   });
 
   it("returns only published, unexpired announcements", async () => {

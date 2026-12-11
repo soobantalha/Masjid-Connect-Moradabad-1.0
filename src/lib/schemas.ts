@@ -29,11 +29,14 @@ export const mosqueSchema = z.object({
   latitude: z.number().min(-90).max(90).optional(),
   longitude: z.number().min(-180).max(180).optional(),
   googleMapsUrl: z.string().url().refine((url) => url.startsWith("https://")).optional(),
-  phone: z.string().max(30).optional(),
+  // Phone numbers are private operational contact details. They are never
+  // included in the public mosque read model.
   verified: z.boolean(),
   active: z.boolean(),
   zimmedarId: z.string().optional(),
   updatedAt: timestamp,
+  lastPrayerUpdateAt: timestamp,
+  createdAt: timestamp,
   imamName: z.string().max(120).optional(),
   mutawalliName: z.string().max(120).optional(),
   maktabAvailable: z.boolean().optional(),
@@ -42,7 +45,7 @@ export const mosqueSchema = z.object({
   charpaiAvailable: z.boolean().optional(),
   charpaiCount: z.number().int().min(0).max(500).optional(),
   facilities: z.array(z.string().max(80)).max(30).optional(),
-}).passthrough();
+});
 
 export const prayerScheduleSchema = z.object({
   mosqueId: z.string().min(1).max(160),
@@ -137,6 +140,11 @@ const optionalRegistrationText = (max: number) => z.preprocess(
   z.string().trim().max(max).optional(),
 );
 
+const optionalRegistrationUrl = z.preprocess(
+  (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+  z.string().trim().url().max(1000).refine((url) => url.startsWith("https://"), "URL must use HTTPS.").nullable().optional(),
+);
+
 export const zimmedarRegistrationSchema = z.object({
   idToken: idTokenSchema,
   fullName: z.string().trim().min(3).max(120),
@@ -155,7 +163,13 @@ export const zimmedarRegistrationSchema = z.object({
   charpaiCount: z.number().int().min(0).max(500).optional().default(0),
   facilities: z.array(z.string().trim().min(1).max(80)).max(30).optional().default([]),
   officialPhone: z.string().trim().max(30).optional().default(""),
-}).strict();
+  googleMapsUrl: optionalRegistrationUrl,
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+}).strict().refine(
+  (value) => (value.latitude == null) === (value.longitude == null),
+  "Latitude and longitude must be provided together.",
+);
 
 export const reviewThreadRequestSchema = z.discriminatedUnion("action", [
   z.object({
@@ -308,6 +322,9 @@ const adminSettingsSchema = z.object({
   asrMethod: z.string().trim().min(2).max(80),
   adsWeb: z.boolean().optional(),
   testAds: z.boolean().optional(),
+  autoMaghrib: z.boolean().optional(),
+  autoMaghribJamaat: z.boolean().optional(),
+  maghribAdjustmentMinutes: z.number().int().min(-15).max(15).optional(),
 }).strict().refine(
   (value) => value.reminderDays < value.warningDays && value.warningDays < value.inactiveDays,
   "Reminder, warning and inactive thresholds must be increasing.",

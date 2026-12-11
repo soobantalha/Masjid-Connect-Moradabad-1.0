@@ -3,8 +3,8 @@
 import { useEffect } from "react";
 import type { DailyPrayers } from "@/lib/types";
 
-const DB_NAME = "mcm-offline-v1";
-const STORE = "timetables";
+const DB_NAME = "mcm-offline-v2";
+const STORE = "daily-prayers";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -15,7 +15,7 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function cacheTimetable(mosqueId: string, timings: DailyPrayers, source: string, date: string) {
+export async function cacheDailyPrayers(mosqueId: string, timings: DailyPrayers, source: string, date: string) {
   if (!("indexedDB" in window)) return;
   const db = await openDb();
   await new Promise<void>((resolve, reject) => {
@@ -27,7 +27,7 @@ export async function cacheTimetable(mosqueId: string, timings: DailyPrayers, so
   db.close();
 }
 
-export function TimetableCache({ mosqueId, timings, source, date }: { mosqueId: string; timings: DailyPrayers; source: string; date: string }) {
-  useEffect(() => { cacheTimetable(mosqueId, timings, source, date).catch(() => undefined); }, [mosqueId, timings, source, date]);
+export function DailyPrayerCache({ mosqueId, timings, source, date }: { mosqueId: string; timings: DailyPrayers; source: string; date: string }) {
+  useEffect(() => { cacheDailyPrayers(mosqueId, timings, source, date).catch(() => undefined); }, [mosqueId, timings, source, date]);
   return null;
 }

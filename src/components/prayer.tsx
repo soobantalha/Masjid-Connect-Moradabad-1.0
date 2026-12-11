@@ -64,7 +64,7 @@ export function NextPrayerCard({ timings, compact = false }: { timings: DailyPra
   );
 }
 
-export function PrayerTimesPanel({ timings, source, mosqueName }: { timings: DailyPrayers; source: "mosque-verified" | "calculated-estimate"; mosqueName?: string }) {
+export function PrayerTimesPanel({ timings, source, mosqueName, maghribAutomatic = false }: { timings: DailyPrayers; source: "mosque-verified" | "calculated-estimate"; mosqueName?: string; maghribAutomatic?: boolean }) {
   const { preferences } = usePreferences();
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => { setNow(new Date()); const timer = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(timer); }, []);
@@ -85,20 +85,20 @@ export function PrayerTimesPanel({ timings, source, mosqueName }: { timings: Dai
       </div>
       <div className="hidden grid-cols-[1.35fr_1fr_1fr] px-6 py-3 text-[11px] font-bold uppercase tracking-[.13em] text-slate-400 sm:grid"><span>Prayer</span><span>{t(preferences.locale, "azaan")}</span><span>{t(preferences.locale, "jamaat")}</span></div>
       <div className="divide-y">
-        {PRAYER_ORDER.map((name) => <PrayerRow key={name} name={name} time={timings[name]} active={next === name} locale={preferences.locale} />)}
+        {PRAYER_ORDER.map((name) => <PrayerRow key={name} name={name} time={timings[name]} active={next === name} locale={preferences.locale} automatic={name === "maghrib" && maghribAutomatic} />)}
       </div>
-      <div className="flex gap-2.5 bg-emerald-950/[.025] px-5 py-4 text-[13px] leading-6 text-slate-500 dark:bg-white/[.02] sm:px-6"><Clock3 size={16} className="mt-1 shrink-0 text-champagne-dark" /><p>{source === "mosque-verified" ? t(preferences.locale, "verifiedNotice") : t(preferences.locale, "calculatedNotice")}</p></div>
+      <div className="flex gap-2.5 bg-emerald-950/[.025] px-5 py-4 text-[13px] leading-6 text-slate-500 dark:bg-white/[.02] sm:px-6"><Clock3 size={16} className="mt-1 shrink-0 text-champagne-dark" /><p>{source === "mosque-verified" ? t(preferences.locale, "verifiedNotice") : t(preferences.locale, "calculatedNotice")}{maghribAutomatic ? " Maghrib Azaan is recalculated automatically for Moradabad each day; other published times stay unchanged." : ""}</p></div>
     </section>
   );
 }
 
-function PrayerRow({ name, time, active, locale }: { name: PrayerName; time: DailyPrayers[PrayerName]; active: boolean; locale: "en" | "ar" }) {
+function PrayerRow({ name, time, active, locale, automatic = false }: { name: PrayerName; time: DailyPrayers[PrayerName]; active: boolean; locale: "en" | "ar"; automatic?: boolean }) {
   return (
     <div className={cn("relative grid grid-cols-[1.15fr_1fr_1fr] items-center px-5 py-4 transition sm:grid-cols-[1.35fr_1fr_1fr] sm:px-6 sm:py-[18px]", active && "bg-champagne/[.09]")}>
       {active && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-champagne-dark dark:bg-champagne" />}
       <div className="flex items-center gap-3">
         <span className={cn("h-2.5 w-2.5 shrink-0 rounded-full", active ? "bg-champagne-dark ring-4 ring-champagne/20 dark:bg-champagne" : "bg-emerald-950/15 dark:bg-white/20")} />
-        <div><div className="text-[15px] font-bold sm:text-[16px]">{PRAYER_LABELS[name][locale]}</div><div className="mt-0.5 font-serif text-[13px] text-slate-400" dir="rtl">{PRAYER_LABELS[name].arabic}</div></div>
+        <div><div className="flex flex-wrap items-center gap-1.5"><span className="text-[15px] font-bold sm:text-[16px]">{PRAYER_LABELS[name][locale]}</span>{automatic && <span className="rounded-full bg-champagne/20 px-2 py-0.5 text-[8px] font-bold uppercase tracking-wider text-champagne-dark dark:text-champagne" title="Recalculated automatically for Moradabad every day">Auto daily</span>}</div><div className="mt-0.5 font-serif text-[13px] text-slate-400" dir="rtl">{PRAYER_LABELS[name].arabic}</div></div>
       </div>
       <div><span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">Azaan</span><span className="text-[15px] font-semibold tabular-nums sm:text-[17px]">{displayClock(time.azaan)}</span></div>
       <div><span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400 sm:hidden">Jamaat</span><span className={cn("text-[15px] font-bold tabular-nums sm:text-[17px]", time.jamaat ? "text-emerald-800 dark:text-champagne" : "text-slate-400")}>{displayClock(time.jamaat)}</span></div>

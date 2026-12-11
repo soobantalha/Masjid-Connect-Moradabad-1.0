@@ -1,6 +1,6 @@
 # Google Sheets Automation
 
-Firebase remains authoritative. The primary sync runs in the same-origin Next.js server route `/api/admin/sheets/sync`, so Super Admin reporting does not require a deployed Cloud Function. The older scheduled Cloud Function remains optional for projects that deploy Functions.
+Google Sheets is the operational record for website entries. Firestore is limited to the supporting records that require authentication or transactional integrity. Entries are written automatically from the same-origin server routes as they are submitted or changed; the Super Admin → Google Sheets **Full reconciliation** action is for repairs and historical backfills, not everyday saving. The `/api/admin/sheets/sync` route does not require a deployed Cloud Function, and the older scheduled Cloud Function remains optional.
 
 ## Google Cloud and Vercel setup
 
@@ -14,15 +14,17 @@ Firebase remains authoritative. The primary sync runs in the same-origin Next.js
 
 The Super Admin → Google Sheets panel calls `GET /api/admin/sheets/status` and shows whether credentials and a destination are configured, the service-account email (not the private key), and the latest sync status.
 
-## Running a sync
+## Automatic per-entry saving
 
-A Super Admin presses **Synchronize now**. The route verifies the HttpOnly admin session, checks the `superAdmin` custom claim and current Auth user, acquires the `integration_settings/sync_lock` lock, and writes real Firestore records.
+Visitor names/favourites, manager applications and account status, team invitations/permission changes and successful sign-in timestamps, mosque profile approvals/edits, manual prayer-time publications/corrections/restores, mosque and city events, announcements, platform/ad settings, notifications, manager activity, deletions and archive actions are mirrored directly by the server route that handles the entry. A separate manual dashboard action is therefore not required for normal operation. Responses include a real `sheetsSynced` result where applicable; a failed mirror is reported honestly and does not roll back the already-completed authorised operation.
+
+The full reconciliation writes every supported dataset through `/api/admin/sheets/sync`. It verifies the HttpOnly admin session and current admin identity, acquires the `integration_settings/sync_lock` lease, and reports real per-dataset results. Use it after initial setup, to repair a failed automatic mirror, or to backfill historical records.
 
 The master workbook receives a formatted **DASHBOARD** as its first worksheet. It contains network totals and clickable links to every dataset and mosque worksheet. Tables use emerald headers, champagne accents, frozen header rows, filters, wrapped cells, human-readable column labels, sensible column widths and coloured tabs. Mosque, manager, verification and visitor rows also include safe clickable public-page, map and email actions. A separate visitor workbook receives its own private dashboard, and the master dashboard links to it.
 
 The sync writes to:
 
-- **One master workbook:** a clickable `DASHBOARD` plus tabs named `MASTER_MASJID`, `MANAGER_USERS`, `VISITORS`, `VISITOR_PROFILES`, `PRAYER_LOGS`, `VERIFICATION`, `EVENTS`, `NOTIFICATIONS`, `AUDIT_LOGS`, `MONTHLY_REPORTS`, `MOSQUE_ANALYTICS`, `AD_REVENUE_REPORTS`.
+- **One master workbook:** a clickable `DASHBOARD` plus the datasets listed below.
 - **Registered workbooks:** the `Data` tab of each workbook ID in `integration_settings/google_sheets`.
 - **Mosque data:** per-mosque workbook mappings in `mosque_sheets/{mosqueId}` when present, otherwise mosque-specific tabs in the master workbook.
 
@@ -30,7 +32,7 @@ Each run creates a `sheets_sync_logs` record with per-dataset status, row counts
 
 ## Master datasets
 
-`MASTER_MASJID`, `MANAGER_USERS`, `VISITORS`, `VISITOR_PROFILES`, `PRAYER_LOGS`, `VERIFICATION`, `EVENTS`, `NOTIFICATIONS`, `AUDIT_LOGS`, `MONTHLY_REPORTS`, `MOSQUE_ANALYTICS`, `AD_REVENUE_REPORTS`.
+`MASTER_MASJID`, `MANAGER_USERS`, `VISITORS`, `VISITOR_PROFILES`, `ANNOUNCEMENTS`, `MANAGER_EVENTS`, `CITY_EVENTS`, `PLATFORM_SETTINGS`, `TEAM_ACCESS`, `AD_SETTINGS`, `MANAGER_ACTIVITY`, `PRAYER_LOGS`, `VERIFICATION`, `EVENTS`, `NOTIFICATIONS`, `AUDIT_LOGS`, `MONTHLY_REPORTS`, `MOSQUE_ANALYTICS`, `AD_REVENUE_REPORTS`.
 
 ## Individual mosque workbooks
 
@@ -45,7 +47,7 @@ When a `mosque_sheets/{mosqueId}` mapping exists, the sync refreshes:
 - Announcements
 - Monthly Reports
 
-Without a mapping, the master workbook receives prefixed profile, timing, Jamaat, event, and announcement tabs for each verified mosque. Approval and publishing routes also add real records to `sheets_sync_queue`.
+Without a mapping, the master workbook receives prefixed profile, timing, Jamaat, event, and announcement tabs for each verified mosque. Approval and publishing routes write these tabs directly and automatically at the time of the authorised change.
 
 ## Reliability and safety
 
@@ -61,10 +63,11 @@ Without a mapping, the master workbook receives prefixed profile, timing, Jamaat
 1. Confirm the Sheets API is enabled and the workbook is shared with the service-account email.
 2. Set the master workbook ID in Vercel and redeploy.
 3. Open Super Admin → Google Sheets and check that credential and destination statuses are both positive.
-4. Run **Synchronize now**.
+4. Run **Full reconciliation** once to initialise or repair the workbook.
 5. Confirm the first `DASHBOARD` worksheet opens, its navigation links work, and each master tab has a coloured frozen header, filter controls, readable headers, real Firestore rows and working public-page/map/email links.
 6. Enter the compulsory visitor name (with an optional favourite mosque) and confirm it appears directly in `VISITOR_PROFILES`, separate from aggregate `VISITORS` analytics. No Firestore visitor document is created. If the separate visitor workbook variable is configured, confirm the row appears there instead and the master dashboard links to it.
 7. Confirm mosque-specific tabs/workbooks have their own navigation dashboards.
-6. Publish a mosque profile change, announcement, event and prayer-time update, rerun sync, and confirm the changed data appears.
-7. Temporarily remove access and confirm the UI reports an actionable permission error and a failed/partial sync log. Restore access afterwards.
-8. Confirm no service-account material appears in browser code, responses, logs or Git.
+6. Publish a mosque profile change, announcement, event and prayer-time update. Confirm each entry appears in its worksheet immediately, without pressing **Full reconciliation**.
+7. Confirm the public mosque pages do not show official phone numbers or manager IDs; those values remain only in the private workbook/authorised admin views.
+8. Temporarily remove access and confirm automatic saves report an actionable failure and the reconciliation UI records a failed/partial sync log. Restore access afterwards.
+9. Confirm no service-account material appears in browser code, responses, logs or Git.

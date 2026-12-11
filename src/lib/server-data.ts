@@ -9,7 +9,14 @@ import type {
   PrayerSchedule,
 } from "./types";
 import { CITY } from "./data";
-import { calculateMoradabadPrayers, dateFromKey, dateKeyInMoradabad } from "./prayer";
+import {
+  applyAutomaticMaghrib,
+  calculateMoradabadPrayers,
+  dateFromKey,
+  dateKeyInMoradabad,
+  DEFAULT_MAGHRIB_AUTOMATION,
+  type MaghribAutomationSettings,
+} from "./prayer";
 import { isFirebaseConfigured, publicFirebaseConfig } from "./env";
 import { getFirebaseAdminDb } from "./firebase-admin";
 import { unstable_cache } from "next/cache";
@@ -241,6 +248,16 @@ function isCurrentOrUpcoming(date: string, today = dateKeyInMoradabad()) {
   return date >= today;
 }
 
+/**
+ * Public pages and client components must never receive private operational
+ * contact details. The full record stays available to authorised server
+ * routes; public rendering receives only directory-safe fields.
+ */
+function publicMosque(mosque: Mosque): Mosque {
+  const { phone: _privatePhone, zimmedarId: _privateManagerId, ...safe } = mosque;
+  return safe;
+}
+
 async function loadMosqueDirectory(): Promise<Mosque[]> {
   const mosques = (await listCollection("mosques", mosqueSchema, [
     { field: "active", value: true },
@@ -248,6 +265,7 @@ async function loadMosqueDirectory(): Promise<Mosque[]> {
   ], true)) as Mosque[];
   return mosques
     .filter((mosque) => mosque.active && mosque.verified)
+    .map(publicMosque)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -260,7 +278,7 @@ async function loadMosqueDirectory(): Promise<Mosque[]> {
  */
 const cachedMosqueDirectory = unstable_cache(
   loadMosqueDirectory,
-  ["public-mosque-directory-v2"],
+  ["public-mosque-directory-v3-private-safe"],
   { revalidate: 7 * 24 * 60 * 60, tags: ["mosques"] },
 );
 let mosqueMemorySnapshot: { expiresAt: number; rows: Mosque[] } | null = null;
@@ -296,6 +314,48 @@ export async function getMosque(id: string): Promise<Mosque | null> {
   return mosque?.active && mosque.verified ? mosque : null;
 }
 
+async function maghribAutomationSettings(): Promise<MaghribAutomationSettings> {
+  const db = getFirebaseAdminDb();
+  if (!db) return DEFAULT_MAGHRIB_AUTOMATION;
+  try {
+    const snap = await db.collection("admin_settings").doc("global").get();
+    if (!snap.exists) return DEFAULT_MAGHRIB_AUTOMATION;
+    const data = snap.data() ?? {};
+    return {
+      enabled: data.autoMaghrib !== false,
+      adjustJamaat: data.autoMaghribJamaat !== false,
+      adjustmentMinutes: typeof data.maghribAdjustmentMinutes === "number"
+        ? Math.max(-15, Math.min(15, Math.round(data.maghribAdjustmentMinutes)))
+        : 0,
+    };
+  } catch {
+    // Public prayer times must remain available if the optional settings read
+    // is unavailable. The default is automatic daily Maghrib for Moradabad.
+    return DEFAULT_MAGHRIB_AUTOMATION;
+  }
+}
+
+async function latestVerifiedSchedule(mosqueId: string, date: string) {
+  const schedules = await listCollection(
+    "prayer_times",
+    prayerScheduleSchema,
+    [{ field: "mosqueId", value: mosqueId }],
+  );
+  return schedules
+    .filter((schedule) => schedule.source === "mosque-verified" && schedule.date <= date)
+    .sort((a, b) => {
+      const byDate = b.date.localeCompare(a.date);
+      if (byDate !== 0) return byDate;
+      return String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? ""));
+    })[0] ?? null;
+}
+
+/**
+ * A verified manual publication is a persistent schedule: future dates keep
+ * those manually entered values until another authorised publication replaces
+ * them. Maghrib is the deliberate exception and is recalculated for every
+ * requested Moradabad day (unless the Super Admin disables automation).
+ */
 export async function getSchedule(
   mosqueId: string,
   date = dateKeyInMoradabad(),
@@ -304,14 +364,27 @@ export async function getSchedule(
     `prayer_times/${encodeURIComponent(`${mosqueId}_${date}`)}`,
     prayerScheduleSchema,
   )) as PrayerSchedule | null;
-  return (
-    stored ?? {
+  const verifiedToday = stored?.source === "mosque-verified" ? stored : null;
+  const base = verifiedToday ?? await latestVerifiedSchedule(mosqueId, date);
+  if (!base) {
+    return {
       mosqueId,
       date,
       timings: calculateMoradabadPrayers(dateFromKey(date)),
       source: "calculated-estimate",
-    }
-  );
+    };
+  }
+  const automation = await maghribAutomationSettings();
+  const updatedAt = base.updatedAt instanceof Date ? base.updatedAt.toISOString() : base.updatedAt;
+  return {
+    mosqueId,
+    date,
+    timings: applyAutomaticMaghrib(base.timings, dateFromKey(date), automation),
+    source: base.source,
+    ...(base.updatedBy ? { updatedBy: base.updatedBy } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+    maghribAutomatic: automation.enabled,
+  };
 }
 
 let mosqueEventMemorySnapshot: { expiresAt: number; rows: MosqueEvent[] } | null = null;

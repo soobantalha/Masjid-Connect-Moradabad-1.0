@@ -160,3 +160,55 @@ export function displayClock(clock?: string) {
   const h = hours % 12 || 12;
   return `${h}:${String(minutes).padStart(2, "0")} ${suffix}`;
 }
+
+export interface MaghribAutomationSettings {
+  enabled: boolean;
+  adjustJamaat: boolean;
+  adjustmentMinutes: number;
+}
+
+export const DEFAULT_MAGHRIB_AUTOMATION: MaghribAutomationSettings = {
+  enabled: true,
+  adjustJamaat: true,
+  adjustmentMinutes: 0,
+};
+
+function clockMinutes(clock: string) {
+  const [hours, minutes] = clock.split(":").map(Number);
+  return hours * 60 + minutes;
+}
+
+function minutesClock(total: number) {
+  const wrapped = ((Math.round(total) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, "0")}:${String(wrapped % 60).padStart(2, "0")}`;
+}
+
+/**
+ * Keeps all manually published values stable while advancing only Maghrib for
+ * the requested Moradabad date. When enabled, a published Jamaat offset (for
+ * example, Azaan + 5 minutes) is preserved instead of freezing yesterday's
+ * absolute Jamaat clock value.
+ */
+export function applyAutomaticMaghrib(
+  timings: DailyPrayers,
+  date: Date,
+  settings: MaghribAutomationSettings = DEFAULT_MAGHRIB_AUTOMATION,
+): DailyPrayers {
+  if (settings.enabled === false) return timings;
+  const calculated = calculateMoradabadPrayers(date);
+  const baseMaghrib = timings.maghrib ?? calculated.maghrib;
+  const adjustment = Math.max(-15, Math.min(15, Math.round(settings.adjustmentMinutes || 0)));
+  const azaan = minutesClock(clockMinutes(calculated.maghrib.azaan) + adjustment);
+  let jamaat = baseMaghrib.jamaat;
+  if (jamaat && settings.adjustJamaat !== false) {
+    const offset = clockMinutes(jamaat) - clockMinutes(baseMaghrib.azaan);
+    if (offset >= 0 && offset <= 120) jamaat = minutesClock(clockMinutes(azaan) + offset);
+  }
+  return {
+    ...timings,
+    maghrib: {
+      azaan,
+      ...(jamaat ? { jamaat } : {}),
+    },
+  };
+}

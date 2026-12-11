@@ -1,4 +1,4 @@
-const CACHE = "mcm-shell-v2";
+const CACHE = "mcm-shell-v3";
 const APP_SHELL = ["/", "/mosques", "/events", "/offline", "/brand/mcm-icon-192.png", "/brand/mcm-icon-512.png", "/brand/mcm-icon.svg"];
 
 self.addEventListener("install", (event) => {
@@ -29,7 +29,13 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/admin") || url.pathname.startsWith("/zimmedar") || url.pathname.startsWith("/api") || url.pathname.includes("firebase")) return;
+  if (
+    url.pathname.startsWith("/admin") ||
+    url.pathname.startsWith("/manager") ||
+    url.pathname.startsWith("/zimmedar") ||
+    url.pathname.startsWith("/api") ||
+    url.pathname.includes("firebase")
+  ) return;
 
   if (request.mode === "navigate") {
     event.respondWith(

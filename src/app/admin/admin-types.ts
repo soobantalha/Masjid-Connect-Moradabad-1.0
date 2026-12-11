@@ -32,5 +32,8 @@ export interface AdminState {
     asrMethod: string;
     adsWeb: boolean;
     testAds: boolean;
+    autoMaghrib: boolean;
+    autoMaghribJamaat: boolean;
+    maghribAdjustmentMinutes: number;
   };
 }

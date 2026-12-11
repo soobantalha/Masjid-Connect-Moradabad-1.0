@@ -9,6 +9,7 @@ import { sessionRequestSchema } from "@/lib/schemas";
 import { resolveAdminIdentity } from "@/lib/admin-access";
 import { FieldValue } from "firebase-admin/firestore";
 import { checkAdminDevice } from "@/lib/admin-device";
+import { syncAdminTeamMemberDirect } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,13 +48,6 @@ export async function POST(request: Request) {
         { status: 403 },
       );
     }
-    if (identity.teamMemberId) {
-      await db.collection("admin_team_members").doc(identity.teamMemberId).set({
-        uid: user.uid,
-        lastLoginAt: FieldValue.serverTimestamp(),
-      }, { merge: true });
-    }
-
     if (identity.isSuperAdmin) {
       if (!body.data.deviceId) {
         return jsonResponse({
@@ -79,6 +73,16 @@ export async function POST(request: Request) {
     const sessionCookie = await auth.createSessionCookie(body.data.idToken, {
       expiresIn: ADMIN_SESSION_DURATION_MS,
     });
+    // Record successful team sign-ins (after all device checks) and mirror the
+    // updated access row immediately; no manual Sheets export is required.
+    if (identity.teamMemberId) {
+      await db.collection("admin_team_members").doc(identity.teamMemberId).set({
+        uid: user.uid,
+        lastLoginAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      await syncAdminTeamMemberDirect(identity.teamMemberId);
+    }
+
     const response = jsonResponse({
       success: true,
       uid: user.uid,

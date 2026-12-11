@@ -3,6 +3,7 @@ import { getFirebaseAdminAuth, getFirebaseAdminDb } from "@/lib/firebase-admin";
 import { isTrustedMutation, jsonResponse, readJsonBody } from "@/lib/http";
 import { zimmedarRegistrationSchema } from "@/lib/schemas";
 import { normaliseIndianMobile } from "@/lib/utils";
+import { syncZimmedarAccountDirect, syncZimmedarRequestDirect } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -101,6 +102,9 @@ export async function POST(request: Request) {
         charpaiCount: body.data.charpaiCount,
         facilities: body.data.facilities,
         mosqueOfficialPhone: body.data.officialPhone || null,
+        googleMapsUrl: body.data.googleMapsUrl ?? null,
+        latitude: body.data.latitude ?? null,
+        longitude: body.data.longitude ?? null,
         status: "pending",
         createdAt: now,
         updatedAt: now,
@@ -121,7 +125,19 @@ export async function POST(request: Request) {
     if (existingStatus) {
       return jsonResponse({ success: true, existing: true, status: existingStatus });
     }
-    return jsonResponse({ success: true, existing: false, status: "pending" });
+
+    // Automatic server-side mirror: submitting the website form must not
+    // require a later manual "Synchronize now" action in the admin dashboard.
+    const [requestSaved, accountSaved] = await Promise.all([
+      syncZimmedarRequestDirect(user.uid),
+      syncZimmedarAccountDirect(user.uid),
+    ]);
+    return jsonResponse({
+      success: true,
+      existing: false,
+      status: "pending",
+      sheetsSynced: requestSaved && accountSaved,
+    });
   } catch (error) {
     if (error instanceof RegistrationError) {
       return jsonResponse({ error: error.message }, { status: error.status });

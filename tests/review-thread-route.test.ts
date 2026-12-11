@@ -36,6 +36,10 @@ vi.mock("@/lib/firebase-admin", () => ({
   getFirebaseAdminAuth: () => mocks.auth,
   getFirebaseAdminDb: () => mocks.db,
 }));
+const sheets = vi.hoisted(() => ({
+  syncZimmedarRequestDirect: vi.fn(async () => true),
+}));
+vi.mock("@/lib/google-sheets", () => sheets);
 
 import { POST } from "@/app/api/zimmedar/review-thread/route";
 
@@ -88,6 +92,7 @@ describe("Zimmedar review conversation", () => {
     expect(batch.set).toHaveBeenCalledWith(mocks.requestRef, expect.objectContaining({ status: "pending", lastMessageBy: "zimmedar" }), { merge: true });
     expect(batch.set).toHaveBeenCalledWith(mocks.profileRef, expect.objectContaining({ reviewStatus: "pending" }), { merge: true });
     expect(batch.commit).toHaveBeenCalled();
+    expect(sheets.syncZimmedarRequestDirect).toHaveBeenCalledWith("owner-uid");
   });
 
   it("does not let a rejected applicant reopen a final decision", async () => {

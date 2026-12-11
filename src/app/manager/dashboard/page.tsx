@@ -17,6 +17,8 @@ import { calculateMoradabadPrayers, displayClock, PRAYER_ORDER } from "@/lib/pra
 import { PRAYER_LABELS, type Announcement, type DailyPrayers, type Mosque, type MosqueEvent, type PrayerName } from "@/lib/types";
 import { useZimmedar } from "./context";
 import { cn } from "@/lib/utils";
+import { LocationAssistant } from "@/components/location-assistant";
+import { isGoogleMapsLink, isValidCoordinates } from "@/lib/location";
 
 type Tab = "overview" | "mosque" | "timings" | "events" | "announcements" | "history" | "account";
 const nav: { id: Tab; label: string; icon: typeof LayoutDashboard }[] = [
@@ -114,8 +116,8 @@ export default function ZimmedarDashboard() {
         {notice && <div className={cn("mb-6 flex items-center gap-2 rounded-2xl border p-4 text-sm font-semibold", noticeError ? "border-rose-500/20 bg-rose-50 text-rose-900 dark:bg-rose-400/10 dark:text-rose-100" : "border-emerald-600/20 bg-emerald-50 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100")}>{noticeError ? <CircleAlert size={17} /> : <CheckCircle2 size={17} />}{notice}</div>}
         {loadingContent ? <div className="flex min-h-[50vh] items-center justify-center"><LoaderCircle className="animate-spin text-emerald-800" /></div> : <>
           {tab === "overview" && <Overview timings={timings} events={events} logs={logs} setTab={setTab} mosqueName={mosqueName} displayName={displayName} />}
-          {tab === "mosque" && mosque && <MosqueProfileEditor mosque={mosque} onSaved={(updated) => { setMosque(updated); addLog("Mosque profile", "Public mosque details updated"); notify("Mosque profile saved and published to the public directory."); }} />}
-          {tab === "timings" && <TimingEditor timings={timings} onSave={(next) => { setTimings(next); addLog("Prayer timings", "Azaan and Jamaat schedule updated"); notify("Prayer timings published to your mosque."); void loadContent(); }} />}
+          {tab === "mosque" && mosque && <MosqueProfileEditor mosque={mosque} onSaved={(updated, sheetsSynced) => { setMosque(updated); addLog("Mosque profile", "Public mosque details updated"); notify(sheetsSynced ? "Mosque profile saved, published and mirrored automatically to Google Sheets." : "Mosque profile saved and published; the Google Sheets mirror needs attention.", !sheetsSynced); }} />}
+          {tab === "timings" && <TimingEditor timings={timings} onSave={(next, sheetsSynced) => { setTimings(next); addLog("Prayer timings", "Azaan and Jamaat schedule updated"); notify(sheetsSynced ? "Prayer timings published and automatically saved to Google Sheets." : "Prayer timings published; the Google Sheets mirror needs attention.", !sheetsSynced); void loadContent(); }} />}
           {tab === "events" && <EventManager events={events} mosqueName={mosqueName} onCreate={(event) => { setEvents((current) => [event, ...current]); addLog("Mosque event", event.title); notify("Mosque event published on your mosque page and the events calendar."); }} onStatus={(id, status) => setEvents((current) => current.map((event) => event.id === id ? { ...event, status } : event))} />}
           {tab === "announcements" && <AnnouncementManager announcements={announcements} onCreate={(announcement) => { setAnnouncements((current) => [announcement, ...current]); addLog("Announcement", announcement.title); notify("Announcement published on your mosque page."); }} onStatus={(id, status) => setAnnouncements((current) => current.map((item) => item.id === id ? { ...item, status } : item))} />}
           {tab === "history" && <History logs={logs} />}
@@ -139,7 +141,7 @@ function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; 
 function StatCard({ icon: Icon, label, value }: { icon: typeof Clock3; label: string; value: string }) { return <div className="solid-card rounded-[24px] p-5"><div className="flex items-center justify-between"><p className="text-xs font-medium text-slate-500">{label}</p><Icon size={17} className="text-champagne-dark" /></div><p className="mt-4 font-display text-2xl font-bold tracking-tight">{value}</p></div>; }
 function QuickButton({ icon: Icon, label, onClick }: { icon: typeof Clock3; label: string; onClick: () => void }) { return <button onClick={onClick} className="flex w-full items-center gap-3 rounded-2xl border bg-white/50 p-3.5 text-left text-xs font-bold transition hover:border-champagne dark:bg-white/[.025]"><Icon size={16} className="text-emerald-700 dark:text-champagne" />{label}<ChevronRight size={14} className="ml-auto text-slate-400" /></button>; }
 
-function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mosque: Mosque) => void }) {
+function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mosque: Mosque, sheetsSynced: boolean) => void }) {
   const [form, setForm] = useState({
     name: mosque.name,
     address: mosque.address,
@@ -174,8 +176,9 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
     try {
       const latitude = form.latitude.trim() ? Number(form.latitude) : null;
       const longitude = form.longitude.trim() ? Number(form.longitude) : null;
-      if (latitude !== null && !Number.isFinite(latitude)) throw new Error("Latitude must be a valid number.");
-      if (longitude !== null && !Number.isFinite(longitude)) throw new Error("Longitude must be a valid number.");
+      if (form.googleMapsUrl.trim() && !isGoogleMapsLink(form.googleMapsUrl)) throw new Error("Use a valid HTTPS Google Maps share link.");
+      if ((latitude === null) !== (longitude === null)) throw new Error("Enter both latitude and longitude, or leave both empty.");
+      if (latitude !== null && longitude !== null && !isValidCoordinates(latitude, longitude)) throw new Error("Enter valid mosque coordinates.");
       const response = await fetch("/api/manager/mosque", {
         method: "PATCH",
         credentials: "same-origin",
@@ -203,8 +206,11 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "The mosque profile could not be saved.");
-      onSaved(result.mosque);
-      setSaved("Changes saved. Your public mosque page and directory listing now use these details.");
+      const sheetsSynced = result.sheetsSynced === true;
+      onSaved(result.mosque, sheetsSynced);
+      setSaved(sheetsSynced
+        ? "Changes saved, published and mirrored automatically to the secure Google Sheet."
+        : "Changes saved and published. The Google Sheets mirror could not be confirmed; the Super Admin can check its connection.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The mosque profile could not be saved.");
     } finally {
@@ -215,7 +221,7 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
   return <> <PageHeader eyebrow="Public identity" title="Mosque profile" description="Keep your assigned mosque’s public details accurate. Verification, active status, ownership and the mosque ID remain controlled by the Super Admin." />
     <form onSubmit={save} className="grid gap-6 xl:grid-cols-[1fr_320px]">
       <div className="solid-card rounded-[28px] p-6 sm:p-7">
-        <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><Building2 size={20} /></span><div><h2 className="font-display text-lg font-bold">Public mosque details</h2><p className="mt-0.5 text-[11px] text-slate-400">Shown on the verified directory and mosque profile</p></div></div>
+        <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><Building2 size={20} /></span><div><h2 className="font-display text-lg font-bold">Mosque details</h2><p className="mt-0.5 text-[11px] text-slate-400">Public directory details and private operational contact</p></div></div>
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <Input label="Mosque name" value={form.name} onChange={(value) => update("name", value)} required />
           <Input label="Locality" value={form.locality} onChange={(value) => update("locality", value)} required />
@@ -223,10 +229,8 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
           <Input label="City" value={form.city} onChange={(value) => update("city", value)} required />
           <Input label="State" value={form.state} onChange={(value) => update("state", value)} required />
           <Input label="Postal code" value={form.postalCode} onChange={(value) => update("postalCode", value)} />
-          <Input label="Public official phone" value={form.phone} onChange={(value) => update("phone", value)} type="tel" />
-          <Input label="Latitude (optional)" value={form.latitude} onChange={(value) => update("latitude", value)} />
-          <Input label="Longitude (optional)" value={form.longitude} onChange={(value) => update("longitude", value)} />
-          <label className="sm:col-span-2"><span className="label">Google Maps URL (optional)</span><input className="field" value={form.googleMapsUrl} onChange={(e) => update("googleMapsUrl", e.target.value)} placeholder="https://maps.google.com/…" /></label>
+          <Input label="Official phone (private)" value={form.phone} onChange={(value) => update("phone", value)} type="tel" />
+          <div className="sm:col-span-2"><LocationAssistant idPrefix="manager-mosque" value={{ googleMapsUrl: form.googleMapsUrl, latitude: form.latitude, longitude: form.longitude }} onChange={(location) => { setForm((current) => ({ ...current, ...location })); setSaved(""); }} /></div>
           <label className="sm:col-span-2"><span className="label">Facilities (comma separated)</span><input className="field" value={form.facilities} onChange={(e) => update("facilities", e.target.value)} placeholder="Wudu area, Women’s prayer area, Parking" /><span className="mt-1.5 block text-[12px] text-slate-400">Up to 30 facilities. These appear as public tags on your mosque page.</span></label>
           <Input label="Imam name (optional)" value={form.imamName} onChange={(value) => update("imamName", value)} />
           <Input label="Mutawalli name (optional)" value={form.mutawalliName} onChange={(value) => update("mutawalliName", value)} />
@@ -249,13 +253,13 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
       <aside className="space-y-5">
         <div className="solid-card rounded-[26px] p-6"><p className="eyebrow">Current public record</p><h2 className="mt-2 font-display text-xl font-bold">{mosque.name}</h2><p className="mt-3 flex gap-2 text-xs leading-5 text-slate-500"><MapPin size={14} className="mt-0.5 shrink-0 text-champagne-dark" />{mosque.address}, {mosque.locality}, {mosque.city}, {mosque.state} {mosque.postalCode}</p>{mosque.phone && <p className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Phone size={13} />{mosque.phone}</p>}<div className="mt-4 flex flex-wrap gap-2">{mosque.facilities?.map((facility) => <span key={facility} className="pill">{facility}</span>)}</div></div>
         <div className="rounded-[26px] bg-emerald-950 p-6 text-white"><ShieldCheck size={20} className="text-champagne" /><h3 className="mt-3 font-display font-bold">Server-enforced isolation</h3><p className="mt-2 text-xs leading-6 text-white/55">The server uses your verified session’s mosque ID. It ignores any mosque ID sent by the browser, so another mosque’s profile cannot be edited.</p></div>
-        <div className="solid-card rounded-[26px] p-6"><Globe2 size={18} className="text-champagne-dark" /><h3 className="mt-3 font-display font-bold">Publication</h3><p className="mt-2 text-xs leading-6 text-slate-500">Saved details are stored in Firestore and become visible on public surfaces after their short cache refresh. A private audit entry records old and new values.</p></div>
+        <div className="solid-card rounded-[26px] p-6"><Globe2 size={18} className="text-champagne-dark" /><h3 className="mt-3 font-display font-bold">Publication</h3><p className="mt-2 text-xs leading-6 text-slate-500">Saved details become visible on public surfaces after their short cache refresh and are mirrored automatically to the secure Google Sheet. A private audit entry records old and new values.</p></div>
       </aside>
     </form>
   </>;
 }
 
-function TimingEditor({ timings, onSave }: { timings: DailyPrayers; onSave: (timings: DailyPrayers) => void }) {
+function TimingEditor({ timings, onSave }: { timings: DailyPrayers; onSave: (timings: DailyPrayers, sheetsSynced: boolean) => void }) {
   const [draft, setDraft] = useState<DailyPrayers>(timings);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -273,7 +277,7 @@ function TimingEditor({ timings, onSave }: { timings: DailyPrayers; onSave: (tim
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "Publishing failed. No changes were saved.");
-      onSave(draft);
+      onSave(draft, result.sheetsSynced === true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Publishing failed. No changes were saved.");
     } finally {
@@ -282,7 +286,7 @@ function TimingEditor({ timings, onSave }: { timings: DailyPrayers; onSave: (tim
   }
   return <><PageHeader eyebrow="Daily schedule" title="Azaan & Jamaat timings" description="Set congregation times separately from Azaan. Every published update stores old values, new values, actor and timestamp." action={<button disabled={!dirty || busy} onClick={publish} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}Publish verified timings</button>} />
     <div className="solid-card overflow-hidden rounded-[28px]"><div className="hidden grid-cols-[1fr_1fr_1fr] gap-4 border-b bg-emerald-950/[.025] px-6 py-4 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400 dark:bg-white/[.025] sm:grid"><span>Prayer</span><span>Azaan time</span><span>Jamaat time</span></div><div className="divide-y">{PRAYER_ORDER.map((name) => <div key={name} className="grid gap-3 p-5 sm:grid-cols-[1fr_1fr_1fr] sm:items-center sm:gap-4 sm:px-6"><div><p className="text-sm font-bold">{PRAYER_LABELS[name].en}</p><p className="mt-0.5 font-serif text-[11px] text-slate-400">{PRAYER_LABELS[name].arabic}</p></div><label><span className="label sm:hidden">Azaan</span><input type="time" value={draft[name].azaan} onChange={(e) => update(name, "azaan", e.target.value)} className="field" required /></label><label><span className="label sm:hidden">Jamaat</span><input type="time" value={draft[name].jamaat ?? ""} onChange={(e) => update(name, "jamaat", e.target.value)} disabled={name === "sunrise"} className="field disabled:opacity-40" placeholder="Not applicable" /></label></div>)}</div></div>
-    <div className="mt-5 flex gap-3 rounded-2xl border border-champagne/30 bg-champagne/10 p-4 text-xs leading-5 text-slate-600 dark:text-slate-300"><CircleAlert size={16} className="mt-0.5 shrink-0 text-champagne-dark" /><p>Sunrise is displayed for information and has no Jamaat. Your mosque remains responsible for checking every time before publication. Calculated city estimates are never presented as your verified congregation schedule.</p></div>{error && <p className="mt-4 text-sm text-rose-600">{error}</p>}
+    <div className="mt-5 flex gap-3 rounded-2xl border border-champagne/30 bg-champagne/10 p-4 text-xs leading-5 text-slate-600 dark:text-slate-300"><CircleAlert size={16} className="mt-0.5 shrink-0 text-champagne-dark" /><p>Sunrise is displayed for information and has no Jamaat. Your mosque remains responsible for checking every time before publication. Calculated city estimates are never presented as your verified congregation schedule. Maghrib Azaan advances automatically for Moradabad each day; other values remain unchanged until an authorised update.</p></div>{error && <p className="mt-4 text-sm text-rose-600">{error}</p>}
   </>;
 }
 

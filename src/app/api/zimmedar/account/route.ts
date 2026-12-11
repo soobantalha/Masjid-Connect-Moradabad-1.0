@@ -2,6 +2,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getFirebaseAdminAuth, getFirebaseAdminDb } from "@/lib/firebase-admin";
 import { isTrustedMutation, jsonResponse, readJsonBody } from "@/lib/http";
 import { sessionRequestSchema } from "@/lib/schemas";
+import { syncZimmedarAccountDirect } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,6 +68,9 @@ export async function POST(request: Request) {
         createdAt: FieldValue.serverTimestamp(),
         updatedAt: FieldValue.serverTimestamp(),
       }, { merge: true });
+      // This recovery path can create a missing manager profile. Mirror it
+      // immediately instead of waiting for a manual reconciliation.
+      await syncZimmedarAccountDirect(user.uid);
       profile = await profileRef.get();
     }
 

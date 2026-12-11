@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, Clock3, Compass, CornerDownLeft, MapPin, Search, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, CalendarDays, Clock3, Compass, CornerDownLeft, MapPin, Moon, Search, Settings, ShieldCheck } from "lucide-react";
 
 const OPEN_EVENT = "mcm:open-command";
 
@@ -13,6 +13,8 @@ const actions = [
   { title: "Explore the mosque network", subtitle: "Search, map and verified mosque profiles", href: "/explore", icon: Compass },
   { title: "Browse mosque directory", subtitle: "Filter by locality or distance", href: "/mosques", icon: MapPin },
   { title: "Community events", subtitle: "Mosque programmes and city events", href: "/events", icon: CalendarDays },
+  { title: "Ramzan & Eid", subtitle: "Coming-soon features and the Eid namaz guide", href: "/ramzan", icon: Moon },
+  { title: "Contact & support", subtitle: "Email Sooban Talha Technologies", href: "/contact", icon: ShieldCheck },
   { title: "Visitor settings", subtitle: "Name, favourite mosque, language and privacy", href: "/settings", icon: Settings },
   { title: "Request Mosque Manager access", subtitle: "Verified access for mosque committees", href: "/manager/register", icon: ShieldCheck },
 ];

@@ -191,6 +191,28 @@ export function TeamSection({ notify }: { notify: (message: string) => void }) {
       <Metric icon={Crown} label="Owner" value={admin.displayName || "Super Admin"} />
     </div>
 
+    <section className="mb-6 solid-card rounded-[28px] p-5 sm:p-6" aria-labelledby="permission-matrix-title">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+        <div><p className="eyebrow">Access architecture</p><h2 id="permission-matrix-title" className="mt-1 font-display text-[21px] font-bold tracking-[-.03em]">Role & permission matrix</h2><p className="mt-2 max-w-2xl text-xs leading-5 text-slate-500">Every privileged action is checked again on the server. These presets make delegated access readable before you grant it.</p></div>
+        <span className="pill w-fit"><Crown size={12} />Super Admin has all permissions</span>
+      </div>
+      <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        {roleOptions.map((role) => {
+          const granted = role.id === "custom" ? [] : ADMIN_ROLE_PRESETS[role.id];
+          return <article key={role.id} className="rounded-[22px] border bg-white/55 p-4 dark:bg-white/[.025]">
+            <div className="flex items-start justify-between gap-2"><div><h3 className="font-display text-[16px] font-bold">{role.label}</h3><p className="mt-1 text-[10px] leading-4 text-slate-400">{role.description}</p></div><span className="rounded-full bg-emerald-950/[.05] px-2 py-1 text-[9px] font-bold dark:bg-white/[.06]">{role.id === "custom" ? "Flexible" : `${granted.length}/${ADMIN_PERMISSION_DEFINITIONS.length}`}</span></div>
+            <ul className="mt-4 space-y-2">
+              {ADMIN_PERMISSION_DEFINITIONS.map((permission) => {
+                const allowed = role.id !== "custom" && granted.includes(permission.id);
+                return <li key={permission.id} className={cn("flex items-center gap-2 text-[10px]", allowed ? "font-semibold text-emerald-800 dark:text-emerald-200" : "text-slate-400")}><span className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded-full", allowed ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-400/15" : "bg-slate-100 dark:bg-white/[.05]")}>{allowed ? <Check size={10} /> : <span className="h-1 w-1 rounded-full bg-slate-300" />}</span>{permission.label}</li>;
+              })}
+            </ul>
+          </article>;
+        })}
+      </div>
+      <p className="mt-4 rounded-[16px] bg-emerald-950/[.035] p-3 text-[10px] leading-5 text-slate-500 dark:bg-white/[.035]"><strong className="text-emerald-900 dark:text-champagne">Security rule:</strong> Super Admin-only modules are Team & access and Security & audit. Custom Access starts with no permissions until you select each one explicitly.</p>
+    </section>
+
     {error && <div className="mb-5 flex gap-2 rounded-2xl border border-rose-500/20 bg-rose-50 p-4 text-xs text-rose-800"><CircleAlert size={16} className="shrink-0" />{error}</div>}
 
     {showForm && <div className="fixed inset-0 z-[70] flex items-center justify-center bg-emerald-950/55 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">

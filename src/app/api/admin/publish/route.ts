@@ -11,13 +11,20 @@ import { refreshPublicPages } from "@/lib/revalidation";
 import { serializeRecord } from "@/lib/server-records";
 import {
   deleteAnnouncementDirect,
+  deleteGlobalEventDirect,
   deleteMosqueEventDirect,
+  deleteMosqueFromDirectoryDirect,
   readAnnouncementsFromSheets,
   readMosqueEventsFromSheets,
   recordManagerActivityDirect,
+  syncMosqueDirect,
   updateAnnouncementStatusDirect,
+  writeAdminSettingsDirect,
+  writeAdSettingsDirect,
   updateMosqueEventStatusDirect,
   writeAnnouncementDirect,
+  writeGlobalEventDirect,
+  writeNotificationDirect,
 } from "@/lib/google-sheets";
 
 export const runtime = "nodejs";
@@ -108,17 +115,22 @@ async function savePrayerSchedule(
       lastPrayerUpdateAt: FieldValue.serverTimestamp(),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-    transaction.set(db.collection("sheets_sync_queue").doc(), {
-      type: "prayer_update",
-      mosqueId,
-      status: "pending",
-      attempts: 0,
-      createdAt: FieldValue.serverTimestamp(),
-    });
   });
   await audit(db, actor, action, "mosque", mosqueId, oldValues ? { timings: oldValues } : undefined, { date, timings });
+  // Mirror immediately: a Super Admin correction must not depend on opening
+  // the Sheets dashboard and running a manual synchronization later.
+  const sheetsSynced = await syncMosqueDirect(mosqueId);
+  await recordManagerActivityDirect({
+    actorId,
+    actorName: actor.displayName ?? actor.email,
+    mosqueId,
+    action,
+    targetType: "mosque",
+    targetId: mosqueId,
+    details: { date, sheetsSynced },
+  });
   refreshPublicPages(["/", "/mosques", `/mosques/${mosqueId}`]);
-  return { mosqueId, date, timings };
+  return { mosqueId, date, timings, sheetsSynced };
 }
 
 export async function POST(request: Request) {
@@ -174,7 +186,6 @@ export async function POST(request: Request) {
       }, { merge: true });
       await audit(db, actor, existing.exists ? "mosque.updated" : "mosque.created", "mosque", input.id, existing.data(), input);
       const saved = await ref.get();
-      const { syncMosqueDirect } = await import("@/lib/google-sheets");
       const sheetsSynced = await syncMosqueDirect(input.id);
       refreshPublicPages(["/", "/mosques", `/mosques/${input.id}`]);
       return jsonResponse({ success: true, sheetsSynced, mosque: serializeRecord({ id: input.id, ...saved.data() }) });
@@ -189,8 +200,9 @@ export async function POST(request: Request) {
       }
       await ref.delete();
       await audit(db, actor, "mosque.deleted", "mosque", action.mosqueId, snap.data());
+      const sheetsSynced = await deleteMosqueFromDirectoryDirect(action.mosqueId);
       refreshPublicPages(["/", "/mosques", `/mosques/${action.mosqueId}`]);
-      return jsonResponse({ success: true, mosqueId: action.mosqueId });
+      return jsonResponse({ success: true, mosqueId: action.mosqueId, sheetsSynced });
     }
 
     if (action.action === "moderateMosqueEvent") {
@@ -254,8 +266,31 @@ export async function POST(request: Request) {
       };
       await ref.set(event, { merge: true });
       await audit(db, actor, existing.exists ? "global_event.updated" : "global_event.created", "global_event", eventId, existing.data(), event);
+      const now = new Date().toISOString();
+      let sheetsSynced = false;
+      try {
+        await writeGlobalEventDirect({
+          id: eventId,
+          title: input.title,
+          description: input.description,
+          date: input.date,
+          startTime: input.startTime,
+          endTime: input.endTime ?? null,
+          venue: input.venue,
+          city: "Moradabad",
+          status: input.status,
+          createdBy: uid,
+          createdAt: now,
+          updatedAt: now,
+        });
+        sheetsSynced = true;
+      } catch (error) {
+        // The city event remains saved in its primary record; report the
+        // mirror failure honestly instead of falsely claiming a Sheet save.
+        console.error("Automatic city-event Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+      }
       refreshPublicPages(["/", "/events"]);
-      return jsonResponse({ success: true, event: { ...event, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() } });
+      return jsonResponse({ success: true, sheetsSynced, event: { ...event, createdAt: now, updatedAt: now } });
     }
 
     if (action.action === "deleteGlobalEvent") {
@@ -264,8 +299,15 @@ export async function POST(request: Request) {
       if (!snap.exists) throw new AccessError("Global event not found.", 404);
       await ref.delete();
       await audit(db, actor, "global_event.deleted", "global_event", action.eventId, snap.data());
+      let sheetsSynced = false;
+      try {
+        await deleteGlobalEventDirect(action.eventId);
+        sheetsSynced = true;
+      } catch (error) {
+        console.error("Automatic city-event Sheet deletion failed", error instanceof Error ? error.message : "unknown error");
+      }
       refreshPublicPages(["/", "/events"]);
-      return jsonResponse({ success: true, eventId: action.eventId });
+      return jsonResponse({ success: true, sheetsSynced, eventId: action.eventId });
     }
 
     if (action.action === "saveAnnouncement") {
@@ -402,7 +444,14 @@ export async function POST(request: Request) {
         updatedBy: uid,
       }, { merge: true });
       await audit(db, actor, "admin_settings.updated", "admin_settings", "global", old.data(), action.settings);
-      return jsonResponse({ success: true });
+      let sheetsSynced = false;
+      try {
+        await writeAdminSettingsDirect(action.settings as unknown as Record<string, unknown>, uid);
+        sheetsSynced = true;
+      } catch (error) {
+        console.error("Automatic platform-settings Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+      }
+      return jsonResponse({ success: true, sheetsSynced });
     }
 
     if (action.action === "updateAdSettings") {
@@ -419,8 +468,15 @@ export async function POST(request: Request) {
       batch.set(db.collection("admin_settings").doc("ads"), settings, { merge: true });
       await batch.commit();
       await audit(db, actor, "advertisement_settings.updated", "admin_settings", "ads", undefined, settings);
+      let sheetsSynced = false;
+      try {
+        await writeAdSettingsDirect({ webEnabled: action.adsWeb, testMode: action.testAds, updatedBy: uid });
+        sheetsSynced = true;
+      } catch (error) {
+        console.error("Automatic advertising-settings Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+      }
       refreshPublicPages(["/", "/mosques", "/events"]);
-      return jsonResponse({ success: true });
+      return jsonResponse({ success: true, sheetsSynced });
     }
 
     if (action.action === "sendAdminNotification") {
@@ -456,10 +512,44 @@ export async function POST(request: Request) {
         });
         await logRef.set({ status: "accepted", messageId, acceptedAt: FieldValue.serverTimestamp() }, { merge: true });
         await audit(db, actor, "notification.sent", "notification", logRef.id, undefined, { title: action.title, audience: action.audience, targetId, messageId });
-        return jsonResponse({ success: true, notificationId: logRef.id, messageId, status: "accepted" });
+        let sheetsSynced = false;
+        try {
+          await writeNotificationDirect({
+            id: logRef.id,
+            title: action.title,
+            body: action.body,
+            audience: action.audience,
+            targetId,
+            topic,
+            priority: action.priority,
+            status: "accepted",
+            messageId,
+            createdBy: uid,
+          });
+          sheetsSynced = true;
+        } catch (error) {
+          console.error("Automatic notification Sheet sync failed", error instanceof Error ? error.message : "unknown error");
+        }
+        return jsonResponse({ success: true, sheetsSynced, notificationId: logRef.id, messageId, status: "accepted" });
       } catch (error) {
         const message = error instanceof Error ? error.message : "FCM delivery failed.";
         await logRef.set({ status: "failed", error: message, failedAt: FieldValue.serverTimestamp() }, { merge: true });
+        try {
+          await writeNotificationDirect({
+            id: logRef.id,
+            title: action.title,
+            body: action.body,
+            audience: action.audience,
+            targetId,
+            topic,
+            priority: action.priority,
+            status: "failed",
+            error: message.slice(0, 500),
+            createdBy: uid,
+          });
+        } catch (sheetError) {
+          console.error("Automatic failed-notification Sheet sync failed", sheetError instanceof Error ? sheetError.message : "unknown error");
+        }
         const safeDetail = message.split("\n").filter((line) => !line.toLowerCase().includes("private_key")).join(" ").slice(0, 300);
         return jsonResponse({
           error: `The notification log was saved, but Firebase Cloud Messaging did not accept the message. Check that FCM is enabled and the server service account may send messages. Detail: ${safeDetail}`,

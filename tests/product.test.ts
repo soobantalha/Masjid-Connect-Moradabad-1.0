@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateMoradabadPrayers, formatCountdown, getNextPrayer, getNextPrayerForMode } from "@/lib/prayer";
+import { applyAutomaticMaghrib, calculateMoradabadPrayers, dateFromKey, formatCountdown, getNextPrayer, getNextPrayerForMode } from "@/lib/prayer";
 import { mapsUrl } from "@/lib/data";
 import type { DailyPrayers } from "@/lib/types";
 
@@ -55,6 +55,32 @@ describe("Moradabad prayer engine", () => {
   it("formats countdown values safely", () => {
     expect(formatCountdown(3_723_000)).toBe("01:02:03");
     expect(formatCountdown(-1)).toBe("00:00:00");
+  });
+});
+
+describe("persistent manual schedules and daily Maghrib", () => {
+  it("keeps every non-Maghrib manual time unchanged across days", () => {
+    const first = applyAutomaticMaghrib(schedule, dateFromKey("2026-12-09"), { enabled: true, adjustJamaat: true, adjustmentMinutes: 0 });
+    const later = applyAutomaticMaghrib(schedule, dateFromKey("2026-12-20"), { enabled: true, adjustJamaat: true, adjustmentMinutes: 0 });
+    for (const name of ["fajr", "sunrise", "dhuhr", "asr", "isha"] as const) {
+      expect(first[name]).toEqual(schedule[name]);
+      expect(later[name]).toEqual(schedule[name]);
+    }
+    expect(later.maghrib.azaan).not.toBe(first.maghrib.azaan);
+  });
+
+  it("advances Maghrib daily and preserves its published Jamaat offset", () => {
+    const date = dateFromKey("2026-12-20");
+    const result = applyAutomaticMaghrib(schedule, date, { enabled: true, adjustJamaat: true, adjustmentMinutes: 0 });
+    const calculated = calculateMoradabadPrayers(date).maghrib.azaan;
+    expect(result.maghrib.azaan).toBe(calculated);
+    const toMinutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3));
+    expect(toMinutes(result.maghrib.jamaat!) - toMinutes(result.maghrib.azaan)).toBe(7);
+  });
+
+  it("allows the Super Admin to pause automation without changing stored values", () => {
+    const result = applyAutomaticMaghrib(schedule, dateFromKey("2027-01-15"), { enabled: false, adjustJamaat: true, adjustmentMinutes: 0 });
+    expect(result).toEqual(schedule);
   });
 });
 

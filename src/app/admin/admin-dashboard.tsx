@@ -6,7 +6,7 @@ import { useMemo, useEffect, useState } from "react";
 import {
   Activity, ArrowLeft, BadgeCheck, BarChart3, Bell, Building2, CalendarDays, ChevronRight,
   CircleAlert, ClipboardCheck, FileClock, FileSpreadsheet, Globe2, LayoutDashboard,
-  LogOut, Megaphone, Menu, MonitorCheck, Search, Settings, ShieldCheck,
+  LogOut, Megaphone, Menu, MonitorCheck, RefreshCw, Search, Settings, ShieldCheck,
   SlidersHorizontal, Sparkles, UserCog, Users, UsersRound, X, Zap,
 } from "lucide-react";
 import { Logo } from "@/components/logo";
@@ -41,6 +41,8 @@ export default function SuperAdminDashboard() {
   const [query, setQuery] = useState("");
   const [toast, setToast] = useState("");
   const [toastError, setToastError] = useState(false);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
   const [state, setState] = useState<AdminState>({
     mosques: [],
     prayerSchedules: {},
@@ -51,7 +53,7 @@ export default function SuperAdminDashboard() {
     notifications: [],
     audit: [],
     visitorProfiles: [],
-    settings: { reminderDays: 3, warningDays: 7, inactiveDays: 15, reliabilityWeights: { verification: 25, freshness: 30, activity: 15, completeness: 20, events: 10 }, calculationMethod: "Karachi (Fajr 18°, Isha 18°)", asrMethod: "Hanafi", adsWeb: false, testAds: true },
+    settings: { reminderDays: 3, warningDays: 7, inactiveDays: 15, reliabilityWeights: { verification: 25, freshness: 30, activity: 15, completeness: 20, events: 10 }, calculationMethod: "Karachi (Fajr 18°, Isha 18°)", asrMethod: "Hanafi", adsWeb: false, testAds: true, autoMaghrib: true, autoMaghribJamaat: true, maghribAdjustmentMinutes: 0 },
   });
 
   useEffect(() => {
@@ -82,11 +84,14 @@ export default function SuperAdminDashboard() {
       } catch (error) {
         console.error("Unable to load Super Admin data", error);
         if (active) notify(error instanceof Error ? error.message : "Super Admin records could not be loaded.");
+      } finally {
+        if (active) setRefreshing(false);
       }
     }
+    setRefreshing(true);
     loadProductionData();
     return () => { active = false; };
-  }, []);
+  }, [refreshKey]);
 
   function notify(message: string) {
     setToast(message);
@@ -140,6 +145,13 @@ export default function SuperAdminDashboard() {
           googleMapsUrl: mosque.googleMapsUrl ?? null,
           verified: mosque.verified,
           active: mosque.active,
+          imamName: mosque.imamName ?? null,
+          mutawalliName: mosque.mutawalliName ?? null,
+          maktabAvailable: mosque.maktabAvailable ?? false,
+          maktabDetails: mosque.maktabDetails ?? null,
+          janazahAvailable: mosque.janazahAvailable ?? false,
+          charpaiAvailable: mosque.charpaiAvailable ?? false,
+          charpaiCount: mosque.charpaiCount ?? null,
           facilities: mosque.facilities ?? [],
         },
       },
@@ -182,6 +194,9 @@ export default function SuperAdminDashboard() {
           asrMethod: settings.asrMethod,
           adsWeb: settings.adsWeb,
           testAds: settings.testAds,
+          autoMaghrib: settings.autoMaghrib,
+          autoMaghribJamaat: settings.autoMaghribJamaat,
+          maghribAdjustmentMinutes: settings.maghribAdjustmentMinutes,
         },
       },
       updateAdSettings: { action: "updateAdSettings", adsWeb: payload.adsWeb, testAds: payload.testAds },
@@ -244,8 +259,19 @@ export default function SuperAdminDashboard() {
       <div className="border-t border-white/10 p-4"><button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-white/50 hover:bg-white/5 hover:text-white"><LogOut size={16} />Sign out securely</button></div>
     </aside>
     {menuOpen && <button className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close navigation" />}
-    <div className="lg:pl-[288px]"><header className="sticky top-0 z-30 flex min-h-[70px] items-center gap-3 border-b pt-[env(safe-area-inset-top)] bg-white/85 px-4 backdrop-blur-xl dark:bg-[#0b241e]/85 sm:px-6"><button className="icon-button lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={18} /></button><div className="relative max-w-xl flex-1"><Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} className="h-12 w-full rounded-[15px] border bg-emerald-950/[.025] pl-10 pr-4 text-[14px] outline-none focus:border-champagne dark:bg-white/5" placeholder="Search mosque, Mosque ID, manager, email or mobile…" />{query && <button onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}{query && <div className="absolute left-0 right-0 top-14 z-50 mt-2 overflow-hidden rounded-[20px] border bg-white shadow-2xl dark:bg-emerald-950"><div className="border-b px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">Global search</div>{searchResults.length ? searchResults.map((result, index) => <button key={`${result.type}-${index}`} onClick={() => { setTab(result.tab); setQuery(""); }} className="flex w-full items-center gap-3 border-b px-4 py-3 text-left last:border-0 hover:bg-emerald-950/[.025] dark:hover:bg-white/5"><span className="rounded-lg bg-emerald-950/5 px-2 py-1 text-[11px] font-bold text-emerald-800 dark:bg-white/5 dark:text-champagne">{result.type}</span><span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-bold">{result.title}</span><span className="mt-0.5 block truncate text-[12px] text-slate-400">{result.subtitle}</span></span><ChevronRight size={14} className="text-slate-300" /></button>) : <p className="p-5 text-center text-xs text-slate-400">No matching records.</p>}</div>}</div><div className="ml-auto flex items-center gap-3"><span className={cn("hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-bold sm:inline-flex", isFirebaseConfigured ? "border-emerald-600/20 bg-emerald-50 text-emerald-800" : "border-amber-500/20 bg-amber-50 text-amber-800")}><span className={cn("h-1.5 w-1.5 rounded-full", isFirebaseConfigured ? "bg-emerald-600" : "bg-amber-500")} />{isFirebaseConfigured ? "Firebase connected" : "Configuration required"}</span><div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-950 text-[13px] font-bold text-champagne dark:bg-champagne dark:text-emerald-950">{(admin?.displayName ?? "Admin").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</div></div></header>
-      <main className="p-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:p-6 lg:p-8"><div className="mx-auto max-w-[1500px]">{!isFirebaseConfigured && <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><CircleAlert size={17} className="mt-0.5 shrink-0" /><p><strong>Firebase is not configured.</strong> Add the required public Firebase environment values and redeploy. Live records and privileged actions remain unavailable.</p></div>}{toast && <div className={cn("mb-6 flex items-center gap-2 rounded-2xl border p-4 text-xs font-semibold", toastError ? "border-rose-500/20 bg-rose-50 text-rose-900" : "border-emerald-600/20 bg-emerald-50 text-emerald-900")}>{toastError ? <CircleAlert size={16} /> : <BadgeCheck size={16} />}{toast}</div>}<AdminSection tab={tab} state={state} setState={setState} notify={notify} audit={audit} call={call} setTab={setTab} /></div></main>
+    <div className="lg:pl-[288px]"><header className="sticky top-0 z-30 flex min-h-[70px] items-center gap-3 border-b pt-[env(safe-area-inset-top)] bg-white/85 px-4 backdrop-blur-xl dark:bg-[#0b241e]/85 sm:px-6"><button className="icon-button lg:hidden" onClick={() => setMenuOpen(true)} aria-label="Open navigation"><Menu size={18} /></button><div className="relative max-w-xl flex-1"><Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} /><input value={query} onChange={(e) => setQuery(e.target.value)} className="h-12 w-full rounded-[15px] border bg-emerald-950/[.025] pl-10 pr-4 text-[14px] outline-none focus:border-champagne dark:bg-white/5" placeholder="Search mosque, Mosque ID, manager, email or mobile…" />{query && <button onClick={() => setQuery("")} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"><X size={14} /></button>}{query && <div className="absolute left-0 right-0 top-14 z-50 mt-2 overflow-hidden rounded-[20px] border bg-white shadow-2xl dark:bg-emerald-950"><div className="border-b px-4 py-2.5 text-[11px] font-bold uppercase tracking-widest text-slate-400">Global search</div>{searchResults.length ? searchResults.map((result, index) => <button key={`${result.type}-${index}`} onClick={() => { setTab(result.tab); setQuery(""); }} className="flex w-full items-center gap-3 border-b px-4 py-3 text-left last:border-0 hover:bg-emerald-950/[.025] dark:hover:bg-white/5"><span className="rounded-lg bg-emerald-950/5 px-2 py-1 text-[11px] font-bold text-emerald-800 dark:bg-white/5 dark:text-champagne">{result.type}</span><span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-bold">{result.title}</span><span className="mt-0.5 block truncate text-[12px] text-slate-400">{result.subtitle}</span></span><ChevronRight size={14} className="text-slate-300" /></button>) : <p className="p-5 text-center text-xs text-slate-400">No matching records.</p>}</div>}</div><div className="ml-auto flex items-center gap-3"><button onClick={() => setRefreshKey((value) => value + 1)} disabled={refreshing} className="icon-button" aria-label="Refresh admin records"><RefreshCw size={16} className={cn(refreshing && "animate-spin")} /></button><span className={cn("hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-bold sm:inline-flex", isFirebaseConfigured ? "border-emerald-600/20 bg-emerald-50 text-emerald-800" : "border-amber-500/20 bg-amber-50 text-amber-800")}><span className={cn("h-1.5 w-1.5 rounded-full", isFirebaseConfigured ? "bg-emerald-600" : "bg-amber-500")} />{isFirebaseConfigured ? "Firebase connected" : "Configuration required"}</span><div className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-950 text-[13px] font-bold text-champagne dark:bg-champagne dark:text-emerald-950">{(admin?.displayName ?? "Admin").split(" ").map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</div></div></header>
+      <main className="p-4 pb-[calc(max(1.5rem,env(safe-area-inset-bottom))+72px)] sm:p-6 lg:p-8 lg:pb-8"><div className="mx-auto max-w-[1500px]">{!isFirebaseConfigured && <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><CircleAlert size={17} className="mt-0.5 shrink-0" /><p><strong>Firebase is not configured.</strong> Add the required public Firebase environment values and redeploy. Live records and privileged actions remain unavailable.</p></div>}{toast && <div className={cn("mb-6 flex items-center gap-2 rounded-2xl border p-4 text-xs font-semibold", toastError ? "border-rose-500/20 bg-rose-50 text-rose-900" : "border-emerald-600/20 bg-emerald-50 text-emerald-900")}>{toastError ? <CircleAlert size={16} /> : <BadgeCheck size={16} />}{toast}</div>}<AdminSection tab={tab} state={state} setState={setState} notify={notify} audit={audit} call={call} setTab={setTab} /></div></main>
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-white/90 px-2 pb-[max(8px,env(safe-area-inset-bottom))] pt-2 shadow-[0_-12px_40px_rgba(6,45,34,.12)] backdrop-blur-2xl dark:bg-[#0b241e]/90 lg:hidden" aria-label="Admin quick navigation">
+        <div className="mx-auto flex max-w-lg gap-1">
+          {([
+            { id: "overview", label: "Overview", icon: LayoutDashboard },
+            { id: "mosques", label: "Mosques", icon: Building2 },
+            { id: "zimmedars", label: "Requests", icon: UserCog },
+            { id: "prayers", label: "Prayers", icon: MonitorCheck },
+          ] as const).filter((item) => visibleNav.some((navItem) => navItem.id === item.id)).map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setTab(id); setQuery(""); }} className={cn("relative flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[17px] px-1 text-[10px] font-semibold text-slate-400 transition active:scale-95", tab === id && "bg-emerald-950/[.055] text-emerald-900 dark:bg-white/[.07] dark:text-champagne")}><Icon size={19} strokeWidth={tab === id ? 2.4 : 1.8} /><span>{label}</span>{id === "zimmedars" && state.requests.some((request) => request.status === "pending") && <span className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-rose-500" />}</button>)}
+          <button onClick={() => setMenuOpen(true)} className="flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[17px] px-1 text-[10px] font-semibold text-slate-400 active:scale-95"><Menu size={19} /><span>More</span></button>
+        </div>
+      </nav>
     </div>
   </div>;
 }

@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, Compass, Home, MapPin, Settings } from "lucide-react";
+import { CalendarDays, Compass, Home, Moon, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const items = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/explore", label: "Explore", icon: Compass },
-  { href: "/mosques", label: "Mosques", icon: MapPin },
+  { href: "/ramzan", label: "Ramzan", icon: Moon },
   { href: "/events", label: "Events", icon: CalendarDays },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
