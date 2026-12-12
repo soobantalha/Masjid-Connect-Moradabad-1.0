@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.get_login_creds"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "xyz.soobantalhatech.masjidconnect",
+      "sha256_cert_fingerprints": [
+        "06:96:D1:4D:26:5F:A2:BF:98:02:20:28:C0:65:51:18:41:C2:8A:4C:99:C9:F3:B7:F1:32:44:0B:55:DF:11:C4"
+      ]
+    }
+  }
+]

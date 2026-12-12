@@ -2,19 +2,29 @@
 
 **Product:** Masjid Connect Moradabad  
 **Company:** Sooban Talha Technologies  
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 
 > The first revision section below is the current architecture and verification state. Older sections are retained as historical implementation/deployment notes; where they describe optional visitor profiles or approval-before-Sheets writes, the newer section supersedes them.
 
 ## Current status
 
-The product is now a **web-only, feature-rich responsive application with no native/mobile app, no QR system and no demo mode**. The public website/PWA, Zimmedar portal, Super Admin modules, Firebase backend source, Firestore rules/indexes, Google Sheets automation and web push source are implemented. The mobile Flutter project, QR scanner/code/token flows, QR Firestore rules/indexes/callables, mobile ad controls and Android-only documentation have been removed.
+The product is a **feature-rich responsive web application/PWA with a Trusted Web Activity Android shell**, no separately maintained native content, no QR system and no demo mode. The public website/PWA, Zimmedar portal, Super Admin modules, Firebase backend source, Firestore rules/indexes, Google Sheets automation and web push source are implemented. The mobile Flutter project, QR scanner/code/token flows, QR Firestore rules/indexes/callables, mobile ad controls and Android-only documentation have been removed.
 
 The Zimmedar authentication revision remains complete in source: mobile-number OTP login has been removed in favour of Firebase Email/Password and Google Sign-In, with email verification, password reset and manual Super Admin approval. Protected Zimmedar and Super Admin routes use server-side session verification.
 
 A Vercel tracing failure for `.next/server/app/admin/(dashboard)/page_client-reference-manifest.js` was traced to an obsolete empty `src/app/admin/(dashboard)` route-group directory containing only a stale layout. It was removed; `/admin` now has one canonical server-protected `src/app/admin/page.tsx`, with no duplicate route group or client-reference manifest mismatch.
 
 External integrations are not operational until the owner configures and deploys them. Live provider, Firestore deployment, Functions, Sheets and Vercel tests remain credential-dependent. Authentication/Firestore can use Spark, but Cloud Functions cannot be newly deployed on Spark; the no-billing constraint therefore blocks live callable approval/status/scheduled/Sheets Functions until a Spark-compatible server backend is implemented or the owner approves a plan change.
+
+## Android Trusted Web Activity packaging (2026-12-12)
+
+- **Approved approach:** prepared a Bubblewrap/TWA Android project at `/home/user/masjid-connect-android`. The app loads `https://masjidconnectmbd.vercel.app/home`; normal website deployments therefore appear in the app without rebuilding it. Package `xyz.soobantalhatech.masjidconnect`, app name **Masjid Connect Moradabad**, launcher label **Masjid MBD**, version `1.0.0` (code 1), minimum API 24, target API 36.
+- **Artifacts:** signed test APK and signed Play Store AAB are under `/home/user/masjid-connect-android/releases/1.0.0/`. The AAB passed `bundletool validate`; the APK passed `apksigner verify` (v2/v3); AndroidX browser-helper and TWA classes were confirmed in the DEX. The generated Android project, store listing copy, feature graphic, adaptive icon resources and deployment/test documentation are included in the Android source archive.
+- **Web/PWA changes:** added `public/.well-known/assetlinks.json`, `src/app/manifest.ts` app ID and maskable icon, `public/brand/mcm-icon-maskable-512.png`, explicit JSON/cache headers for the well-known file, and `docs/ANDROID_TWA.md`.
+- **Signing:** generated an upload keystore and private credentials. These must remain under owner control and are deliberately excluded from the shareable Android source archive. The upload certificate SHA-256 is `06:96:D1:4D:26:5F:A2:BF:98:02:20:28:C0:65:51:18:41:C2:8A:4C:99:C9:F3:B7:F1:32:44:0B:55:DF:11:C4`.
+- **Important release requirement:** the website changes are built but not deployed. Live `/.well-known/assetlinks.json` still returns 404 until the owner deploys this source. After Play Console re-signs the AAB, the Play app-signing SHA-256 must also be added to that JSON file.
+- **Verification limits:** no physical Android device, emulator, Play Console, or live deployed TWA was available. Full-screen verification, Android back/external links, geolocation, offline behaviour, notifications and an end-to-end deployed web-change test remain required before production rollout.
+- **Verification rerun:** 92/92 tests across 19 files, TypeScript and the Next.js production build passed. Local production checks returned 200 for public routes, `/manifest.webmanifest`, `/.well-known/assetlinks.json` (valid JSON with `application/json`), the maskable icon, `/ads.txt`, and legal/offline pages.
 
 ## Site correctness, Ramzan, automatic Maghrib and privacy audit (2026-12-11)
 
