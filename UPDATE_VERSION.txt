@@ -1,0 +1,18 @@
+MASJID CONNECT — NOOR / OVT / IST UPDATE
+Built: 2026-12-13 17:46:34 IST
+
+This is the NEW package. Do not use an older ZIP downloaded earlier.
+
+Included changes:
+- New Sooban Talha founder message
+- High-contrast premium mosque cards and profiles
+- Official public contact (OVT) display
+- Favourite-first Daily Schedule with accurate fallback
+- Moradabad Next Event / next Namaz start time
+- Latest city event card hidden when no event exists
+- User and manager guided demos
+- 24-tab Apps Script setup with IST timestamp conversion
+- Urdu/Arabic coverage for new public copy
+
+Verification: TypeScript passed; 111 tests passed; production build passed.
+Live Vercel deployment and live Google Sheets reconciliation are NOT included.

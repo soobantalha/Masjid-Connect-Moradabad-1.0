@@ -102,6 +102,8 @@ export async function POST(request: Request) {
         charpaiCount: body.data.charpaiCount,
         facilities: body.data.facilities,
         mosqueOfficialPhone: body.data.officialPhone || null,
+        publicContactName: body.data.publicContactName ?? null,
+        publicContactPhone: body.data.publicContactPhone ?? null,
         googleMapsUrl: body.data.googleMapsUrl ?? null,
         latitude: body.data.latitude ?? null,
         longitude: body.data.longitude ?? null,

@@ -241,6 +241,8 @@ export async function POST(request: Request) {
           city: data.city ?? "Moradabad",
           state: data.state ?? "Uttar Pradesh",
           phone: data.mosqueOfficialPhone ?? null,
+          publicContactName: data.publicContactName ?? null,
+          publicContactPhone: data.publicContactPhone ?? null,
           googleMapsUrl: data.googleMapsUrl ?? null,
           latitude: typeof data.latitude === "number" ? data.latitude : null,
           longitude: typeof data.longitude === "number" ? data.longitude : null,

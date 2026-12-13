@@ -31,6 +31,10 @@ export const mosqueSchema = z.object({
   googleMapsUrl: z.string().url().refine((url) => url.startsWith("https://")).optional(),
   // Phone numbers are private operational contact details. They are never
   // included in the public mosque read model.
+  // These two contacts are explicitly marked public by the mosque and are
+  // safe to show on public mosque profiles.
+  publicContactName: z.string().max(120).optional(),
+  publicContactPhone: z.string().max(30).optional(),
   verified: z.boolean(),
   active: z.boolean(),
   zimmedarId: z.string().optional(),
@@ -173,6 +177,12 @@ export const zimmedarRegistrationSchema = z.object({
   charpaiCount: z.number().int().min(0).max(500).optional().default(0),
   facilities: z.array(z.string().trim().min(1).max(80)).max(30).optional().default([]),
   officialPhone: z.string().trim().max(30).optional().default(""),
+  publicContactName: optionalRegistrationText(120),
+  publicContactPhone: optionalRegistrationText(30),
+  // Legacy fields accepted from older installed registration clients but no
+  // longer displayed, stored or published. New clients send one public contact.
+  ovtContactName: optionalRegistrationText(120),
+  ovtContactPhone: optionalRegistrationText(30),
   googleMapsUrl: optionalRegistrationUrl,
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
@@ -216,6 +226,8 @@ export const zimmedarMosqueUpdateSchema = z.object({
   state: z.string().trim().min(2).max(120).optional(),
   postalCode: optionalText(20),
   phone: optionalText(30),
+  publicContactName: optionalText(120),
+  publicContactPhone: optionalText(30),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   googleMapsUrl: optionalUrl,
@@ -272,6 +284,8 @@ const adminMosqueSchema = z.object({
   state: z.string().trim().min(2).max(120),
   postalCode: optionalText(20),
   phone: optionalText(30),
+  publicContactName: optionalText(120),
+  publicContactPhone: optionalText(30),
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
   googleMapsUrl: optionalUrl,

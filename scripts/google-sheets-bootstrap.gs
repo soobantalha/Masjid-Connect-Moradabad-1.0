@@ -1,4 +1,11 @@
 /**
+ * LEGACY / OPTIONAL — do not use for the current single-workbook setup.
+ *
+ * For the current website, use ../google-apps-script/Code.gs and run
+ * setupMasjidConnectWorkbook() instead. That script creates the full
+ * 24-tab private operations workbook. This older file is retained only for
+ * installations that deliberately keep per-master workbook registries.
+ *
  * Masjid Connect Moradabad — optional Google Sheets bootstrap.
  *
  * Paste this entire file into Extensions → Apps Script in a new Google Sheet

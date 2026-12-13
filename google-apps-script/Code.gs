@@ -42,8 +42,8 @@ const MC = {
       title: 'MASTER_MASJID',
       tab: 'MASTER_MASJID',
       color: '#12493A',
-      widths: [220, 220, 290, 150, 130, 140, 105, 150, 105, 105, 240, 90, 85, 190, 170, 180, 120, 240, 125, 130, 120, 230, 175, 170, 160],
-      headers: ['ID', 'Name', 'Address', 'Locality', 'City', 'State', 'Postal Code', 'Phone', 'Latitude', 'Longitude', 'Google Maps Link', 'Verified', 'Active', 'Manager User ID', 'Imam Name', 'Mutawalli Name', 'Maktab Available', 'Maktab Details', 'Janazah Available', 'Charpai Available', 'Charpai Count', 'Facilities', 'Last Updated', 'Public Page', 'Google Maps Location'],
+      widths: [220, 220, 290, 150, 130, 140, 105, 150, 105, 105, 240, 90, 85, 190, 170, 180, 120, 240, 125, 130, 120, 230, 175, 170, 160, 180, 180],
+      headers: ['ID', 'Name', 'Address', 'Locality', 'City', 'State', 'Postal Code', 'Phone', 'Latitude', 'Longitude', 'Google Maps Link', 'Verified', 'Active', 'Manager User ID', 'Imam Name', 'Mutawalli Name', 'Maktab Available', 'Maktab Details', 'Janazah Available', 'Charpai Available', 'Charpai Count', 'Facilities', 'Last Updated', 'Public Page', 'Google Maps Location', 'Public Contact Name', 'Public Contact Phone'],
     },
     MANAGER_USERS: {
       title: 'MANAGER_USERS',
@@ -56,8 +56,8 @@ const MC = {
       title: 'VERIFICATION',
       tab: 'VERIFICATION',
       color: '#365E78',
-      widths: [220, 190, 230, 110, 130, 160, 210, 280, 140, 130, 130, 140, 150, 170, 170, 120, 220, 120, 120, 110, 230, 170, 220, 105, 105, 120, 170, 170, 200, 260, 170, 170, 170, 180, 180],
-      headers: ['ID', 'Full Name', 'Email', 'Email Verified', 'Sign-in Provider', 'Private Mobile', 'Mosque Name', 'Mosque Address', 'Locality', 'City', 'State', 'Submitter Role', 'Position', 'Imam Name', 'Mutawalli Name', 'Maktab Available', 'Maktab Details', 'Janazah Available', 'Charpai Available', 'Charpai Count', 'Facilities', 'Private Official Phone', 'Google Maps Link', 'Latitude', 'Longitude', 'Status', 'Reviewed By', 'Reviewed At', 'Mosque ID', 'Last Message', 'Last Message At', 'Created At', 'Last Updated', 'Submitter Email Link', 'Google Maps Location'],
+      widths: [220, 190, 230, 110, 130, 160, 210, 280, 140, 130, 130, 140, 150, 170, 170, 120, 220, 120, 120, 110, 230, 170, 220, 105, 105, 120, 170, 170, 200, 260, 170, 170, 170, 180, 180, 180, 180],
+      headers: ['ID', 'Full Name', 'Email', 'Email Verified', 'Sign-in Provider', 'Private Mobile', 'Mosque Name', 'Mosque Address', 'Locality', 'City', 'State', 'Submitter Role', 'Position', 'Imam Name', 'Mutawalli Name', 'Maktab Available', 'Maktab Details', 'Janazah Available', 'Charpai Available', 'Charpai Count', 'Facilities', 'Private Official Phone', 'Google Maps Link', 'Latitude', 'Longitude', 'Status', 'Reviewed By', 'Reviewed At', 'Mosque ID', 'Last Message', 'Last Message At', 'Created At', 'Last Updated', 'Submitter Email Link', 'Google Maps Location', 'Public Contact Name', 'Public Contact Phone'],
     },
     MANAGER_ACTIVITY: {
       title: 'MANAGER_ACTIVITY',
@@ -172,13 +172,16 @@ function onOpen() {
     .createMenu('Masjid Connect')
     .addItem('Build / refresh premium dashboard', 'refreshMasjidConnectDashboard')
     .addItem('Format all data sheets', 'formatMasjidConnectSheets')
-    .addItem('Run complete workbook setup', 'setupMasjidConnectWorkbook')
+    .addItem('Create / repair all tabs + dashboard', 'setupMasjidConnectWorkbook')
+    .addItem('Normalise timestamps to IST', 'normaliseMasjidConnectTimestamps')
+    .addItem('Check workbook tabs', 'verifyMasjidConnectWorkbook')
     .addToUi();
 }
 
 /** Run this once after adding Code.gs to the new workbook. */
 function setupMasjidConnectWorkbook() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone('Asia/Kolkata');
   const keys = Object.keys(MC.sheets);
   keys.forEach((key) => ensureDataSheet_(ss, MC.sheets[key]));
   ensurePresentationSheets_(ss);
@@ -186,15 +189,97 @@ function setupMasjidConnectWorkbook() {
   formatMasjidConnectSheets();
   buildDashboard_(ss, dashboard);
   orderSheets_(ss, keys);
+  normaliseMasjidConnectTimestamps();
   const blank = ss.getSheetByName('Sheet1');
   if (blank && blank.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(blank);
+  // A repair must leave every workbook tab visible, not just the first two.
+  ss.getSheets().forEach((sheet) => sheet.showSheet());
   ss.setActiveSheet(dashboard);
-  ss.toast('Premium dashboard, Visitors & Users, Masjids and manager sheets are ready.', 'Setup complete', 8);
+  const result = verifyMasjidConnectWorkbook();
+  const summary = result.ok
+    ? 'Created and formatted all ' + result.expectedCount + ' tabs. Workbook timezone: Asia/Kolkata (IST). Existing visitor and mosque rows were preserved.'
+    : 'Still missing: ' + result.missing.join(', ');
+  ss.toast(summary, 'Setup complete', 10);
+  try {
+    SpreadsheetApp.getUi().alert('Masjid Connect workbook ready', summary, SpreadsheetApp.getUi().ButtonSet.OK);
+  } catch (error) {
+    // A time-driven/headless invocation has no UI; the toast/log still applies.
+    console.log(summary);
+  }
+}
+
+/** Report missing tabs without modifying the workbook. */
+function verifyMasjidConnectWorkbook() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const expected = [MC.dashboard, 'Visitors & Users', 'Masjids', 'Manager Directory']
+    .concat(Object.keys(MC.sheets).map((key) => MC.sheets[key].tab));
+  const missing = expected.filter((title) => !ss.getSheetByName(title));
+  const message = missing.length
+    ? 'Missing ' + missing.length + ' tabs: ' + missing.join(', ') + '. Run setupMasjidConnectWorkbook() to create them.'
+    : 'All ' + expected.length + ' Masjid Connect tabs are present and visible. Workbook timezone: ' + ss.getSpreadsheetTimeZone() + '.';
+  SpreadsheetApp.getUi().alert('Masjid Connect workbook check', message, SpreadsheetApp.getUi().ButtonSet.OK);
+  return {
+    ok: missing.length === 0,
+    missing: missing,
+    expectedCount: expected.length,
+    timeZone: ss.getSpreadsheetTimeZone(),
+  };
+}
+
+/**
+ * Converts legacy ISO timestamp cells (for example 2026-12-13T06:37:21.422Z)
+ * into the same readable IST format used by the website's direct-Sheets writer.
+ * Date-only cells, formulas and unrelated values are deliberately untouched.
+ */
+function normaliseMasjidConnectTimestamps() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone('Asia/Kolkata');
+  const isoTimestamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/;
+  let changed = 0;
+  Object.keys(MC.sheets).forEach((key) => {
+    const config = MC.sheets[key];
+    const sheet = ss.getSheetByName(config.tab);
+    if (!sheet || sheet.getLastRow() < 2) return;
+    const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, config.headers.length);
+    const values = range.getValues();
+    const formulas = range.getFormulas();
+    const timestampColumns = config.headers
+      .map((header, index) => (/timestamp/i.test(header) || /(?:^|\s)at$/i.test(header) || /updated$/i.test(header) ? index : -1))
+      .filter((index) => index >= 0);
+    let sheetChanged = false;
+    for (let row = 0; row < values.length; row += 1) {
+      for (let columnIndex = 0; columnIndex < timestampColumns.length; columnIndex += 1) {
+        const column = timestampColumns[columnIndex];
+        // Never replace a formula that merely returns a date.
+        if (formulas[row][column]) continue;
+        const value = values[row][column];
+        if (value instanceof Date && !isNaN(value.getTime())) {
+          values[row][column] = Utilities.formatDate(value, 'Asia/Kolkata', "yyyy-MM-dd hh:mm:ss a 'IST'");
+          sheetChanged = true;
+          changed += 1;
+        } else if (typeof value === 'string' && isoTimestamp.test(value.trim())) {
+          const parsed = new Date(value.trim());
+          if (!isNaN(parsed.getTime())) {
+            values[row][column] = Utilities.formatDate(parsed, 'Asia/Kolkata', "yyyy-MM-dd hh:mm:ss a 'IST'");
+            sheetChanged = true;
+            changed += 1;
+          }
+        }
+      }
+    }
+    if (sheetChanged) range.setValues(values);
+  });
+  const message = changed
+    ? 'Converted ' + changed + ' timestamp cells to Asia/Kolkata (IST).'
+    : 'Timestamps already use the readable IST format. No cells needed conversion.';
+  ss.toast(message, 'Timestamp check complete', 8);
+  return { changed: changed, timeZone: ss.getSpreadsheetTimeZone() };
 }
 
 /** Rebuild only the dashboard; underlying data rows are not touched. */
 function refreshMasjidConnectDashboard() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone('Asia/Kolkata');
   const dashboard = ensureDashboard_(ss);
   buildDashboard_(ss, dashboard);
   ss.setActiveSheet(dashboard);
@@ -204,6 +289,7 @@ function refreshMasjidConnectDashboard() {
 /** Apply professional formatting without clearing any records. */
 function formatMasjidConnectSheets() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  ss.setSpreadsheetTimeZone('Asia/Kolkata');
   Object.keys(MC.sheets).forEach((key) => {
     const config = MC.sheets[key];
     const sheet = ensureDataSheet_(ss, config);
@@ -289,7 +375,7 @@ function ensurePresentationSheets_(ss) {
     {
       tab: 'Visitors & Users',
       source: 'VISITOR_PROFILES',
-      columns: 16,
+      columns: MC.sheets.VISITOR_PROFILES.headers.length,
       color: MC.colors.champagne,
       headers: MC.sheets.VISITOR_PROFILES.headers,
       widths: MC.sheets.VISITOR_PROFILES.widths,
@@ -297,7 +383,7 @@ function ensurePresentationSheets_(ss) {
     {
       tab: 'Masjids',
       source: 'MASTER_MASJID',
-      columns: 25,
+      columns: MC.sheets.MASTER_MASJID.headers.length,
       color: MC.colors.emerald,
       headers: MC.sheets.MASTER_MASJID.headers,
       widths: MC.sheets.MASTER_MASJID.widths,
@@ -305,7 +391,7 @@ function ensurePresentationSheets_(ss) {
     {
       tab: 'Manager Directory',
       source: 'MANAGER_USERS',
-      columns: 13,
+      columns: MC.sheets.MANAGER_USERS.headers.length,
       color: MC.colors.blue,
       headers: MC.sheets.MANAGER_USERS.headers,
       widths: MC.sheets.MANAGER_USERS.widths,
@@ -401,7 +487,7 @@ function buildDashboard_(ss, sheet) {
     .setBackground(MC.colors.emerald).setFontColor(MC.colors.white)
     .setFontFamily('Arial').setFontSize(11).setVerticalAlignment('middle');
   sheet.setRowHeight(2, 30);
-  sheet.getRange('A3:J3').merge().setValue('Live formulas · Rebuilt ' + new Date().toLocaleString('en-IN', { timeZone: 'Asia/Calcutta' }) + ' · Authorised administrators only')
+  sheet.getRange('A3:J3').merge().setValue('Live formulas · Rebuilt ' + new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST · Authorised administrators only')
     .setBackground(MC.colors.ivory).setFontColor(MC.colors.slate)
     .setFontFamily('Arial').setFontSize(9).setVerticalAlignment('middle');
   sheet.setRowHeight(3, 26);

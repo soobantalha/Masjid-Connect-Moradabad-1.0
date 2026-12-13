@@ -20,7 +20,7 @@ import {
 import { isFirebaseConfigured, publicFirebaseConfig } from "./env";
 import { getFirebaseAdminDb } from "./firebase-admin";
 import { unstable_cache } from "next/cache";
-import { readAnnouncementsFromSheets, readMosqueEventsFromSheets } from "./google-sheets";
+import { readAnnouncementsFromSheets, readCityEventsFromSheets, readMosqueEventsFromSheets } from "./google-sheets";
 import {
   globalEventSchema,
   mosqueSchema,
@@ -307,6 +307,7 @@ export function clearPublicDataCaches() {
   mosqueMemorySnapshot = null;
   announcementMemorySnapshot = null;
   mosqueEventMemorySnapshot = null;
+  cityEventMemorySnapshot = null;
 }
 
 export async function getMosque(id: string): Promise<Mosque | null> {
@@ -423,12 +424,42 @@ export async function getMosqueEvents(mosqueId?: string): Promise<MosqueEvent[]>
     .sort((a, b) => `${a.date}${a.startTime}`.localeCompare(`${b.date}${b.startTime}`));
 }
 
+let cityEventMemorySnapshot: { expiresAt: number; rows: GlobalEvent[] } | null = null;
+const CITY_EVENT_MEMORY_TTL_MS = 60 * 1000;
+
+const cachedCityEvents = unstable_cache(
+  async () => readCityEventsFromSheets({ includeAll: true, strict: true }),
+  ["public-city-events-v1"],
+  { revalidate: 5 * 60, tags: ["events"] },
+);
+
 export async function getGlobalEvents(): Promise<GlobalEvent[]> {
-  const events = (await listCollection("global_events", globalEventSchema, [
+  // City events are written directly to the workbook on publication. Keep the
+  // older Firestore read as a fallback for legacy records and merge by ID.
+  let sheetEvents: GlobalEvent[] = [];
+  const now = Date.now();
+  if (cityEventMemorySnapshot && cityEventMemorySnapshot.expiresAt > now) {
+    sheetEvents = cityEventMemorySnapshot.rows;
+  } else {
+    try {
+      const rows = process.env.NODE_ENV === "test"
+        ? await readCityEventsFromSheets({ includeAll: true, strict: true })
+        : await cachedCityEvents();
+      sheetEvents = rows;
+      cityEventMemorySnapshot = { expiresAt: now + CITY_EVENT_MEMORY_TTL_MS, rows };
+    } catch (error) {
+      console.error("Unable to refresh city events from Google Sheets", error instanceof Error ? error.message : "unknown error");
+      sheetEvents = cityEventMemorySnapshot?.rows ?? [];
+    }
+  }
+  const firestoreEvents = (await listCollection("global_events", globalEventSchema, [
     { field: "status", value: "published" },
     { field: "city", value: CITY.name },
   ])) as GlobalEvent[];
-  return events
+  const merged = new Map<string, GlobalEvent>();
+  for (const event of firestoreEvents) merged.set(event.id, event);
+  for (const event of sheetEvents) merged.set(event.id, event);
+  return Array.from(merged.values())
     .filter(
       (event) =>
         event.status === "published" &&

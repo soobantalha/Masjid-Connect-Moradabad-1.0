@@ -33,6 +33,8 @@ interface RegistrationForm {
   charpaiCount: string;
   facilities: string;
   officialPhone: string;
+  publicContactName: string;
+  publicContactPhone: string;
   googleMapsUrl: string;
   latitude: string;
   longitude: string;
@@ -43,7 +45,7 @@ const initialForm: RegistrationForm = {
   fullName: "", email: "", password: "", mobile: "", mosqueName: "", mosqueAddress: "",
   locality: "", applicantRole: "", position: "", imamName: "", mutawalliName: "",
   maktabAvailable: false, maktabDetails: "", janazahAvailable: false,
-  charpaiAvailable: false, charpaiCount: "", facilities: "", officialPhone: "", googleMapsUrl: "", latitude: "", longitude: "", declaration: false,
+  charpaiAvailable: false, charpaiCount: "", facilities: "", officialPhone: "", publicContactName: "", publicContactPhone: "", googleMapsUrl: "", latitude: "", longitude: "", declaration: false,
 };
 
 export default function ZimmedarRegistration() {
@@ -99,6 +101,9 @@ export default function ZimmedarRegistration() {
     if (form.googleMapsUrl.trim() && !isGoogleMapsLink(form.googleMapsUrl)) return "Use a valid HTTPS Google Maps share link for the mosque location.";
     if ((form.latitude.trim() && !form.longitude.trim()) || (!form.latitude.trim() && form.longitude.trim())) return "Enter both latitude and longitude, or leave both empty.";
     if (form.latitude.trim() && form.longitude.trim() && !isValidCoordinates(Number(form.latitude), Number(form.longitude))) return "Enter valid mosque coordinates.";
+    for (const [label, value] of [["OVT public mosque contact", form.publicContactPhone]] as const) {
+      if (value.trim() && !/^[+\d][\d\s()+/-]{6,29}$/.test(value.trim())) return `Enter a valid ${label.toLowerCase()} number or leave it blank.`;
+    }
     if (form.applicantRole.trim().length < 2) return "Select who is submitting this request.";
     if (!form.declaration) return "Confirm the declaration before continuing.";
     return "";
@@ -138,6 +143,8 @@ export default function ZimmedarRegistration() {
         charpaiCount: form.charpaiAvailable && form.charpaiCount.trim() ? Number(form.charpaiCount) : 0,
         facilities: form.facilities.split(",").map((item) => item.trim()).filter(Boolean),
         officialPhone: form.officialPhone.trim(),
+        publicContactName: form.publicContactName.trim(),
+        publicContactPhone: form.publicContactPhone.trim(),
         googleMapsUrl: form.googleMapsUrl.trim() || undefined,
         latitude: form.latitude.trim() ? Number(form.latitude) : undefined,
         longitude: form.longitude.trim() ? Number(form.longitude) : undefined,
@@ -238,7 +245,7 @@ export default function ZimmedarRegistration() {
     <main className="page-shell grid gap-8 py-7 sm:py-10 lg:grid-cols-[360px_1fr] lg:py-14">
       <aside><Link href="/about" className="inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-slate-500 hover:text-emerald-800"><ArrowLeft size={14} />How verification works</Link><p className="eyebrow mt-8">Mosque Manager access</p><h1 className="mt-3 font-display text-[34px] font-bold leading-[1.1] sm:text-4xl tracking-[-.05em]">Serve your mosque with a verified account.</h1><p className="mt-4 text-[15px] leading-7 text-slate-500">Registration is reviewed manually. Email or Google verifies your account identity, while the Super Admin independently confirms your authority with the mosque committee.</p>
         <ol className="mt-8 space-y-1">{[{ title: "Your details", text: "Create an account and tell us about your mosque" }, { title: "Verify email", text: "Confirm your email address" }, { title: "Independent review", text: "We contact the mosque committee" }, { title: "Restricted access", text: "Manage only your assigned mosque" }].map((item, index) => { const active = (step === "details" && index === 0) || (step === "verify-email" && index === 1) || (step === "submitted" && index >= 2); const complete = (step === "verify-email" && index === 0) || (step === "submitted" && index < 2); return <li key={item.title} className="relative flex gap-4 pb-7"><span className={cn("absolute left-[17px] top-9 h-[calc(100%-28px)] w-px bg-emerald-950/10 dark:bg-white/10", index === 3 && "hidden")} /><span className={cn("relative z-10 flex h-9 w-9 shrink-0 items-center justify-center rounded-full border bg-white text-xs font-bold dark:bg-emerald-950", active && "border-champagne bg-champagne/15 text-champagne-dark", complete && "border-emerald-700 bg-emerald-700 text-white")}>{complete ? <Check size={15} /> : index + 1}</span><div className="pt-1"><p className={cn("text-sm font-bold", !active && "text-slate-400")}>{item.title}</p><p className="mt-1 text-[13px] leading-5 text-slate-400">{item.text}</p></div></li>; })}</ol>
-        <div className="rounded-2xl border bg-white/50 p-4 text-[13px] leading-6 text-slate-500 dark:bg-white/[.025]"><LockKeyhole size={15} className="mb-2 text-champagne-dark" />Your mobile number, email and mosque contact number remain private. They are never shown on public mosque pages or to unrelated mosque administrators.</div>
+        <div className="rounded-2xl border bg-white/50 p-4 text-[13px] leading-6 text-slate-500 dark:bg-white/[.025]"><LockKeyhole size={15} className="mb-2 text-champagne-dark" />Your mobile number, email and private mosque official contact remain private. Only the contacts you explicitly mark as public are shown on your mosque page.</div>
       </aside>
       <section className="solid-card h-fit rounded-[26px] p-5 sm:p-8 lg:p-10">
         {!isFirebaseConfigured && <div className="mb-6 flex gap-3 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100"><CircleAlert size={17} className="mt-0.5 shrink-0" /><div><strong>Firebase Authentication is not configured.</strong> Add the required public Firebase environment values and redeploy before creating an account or submitting a verification request.</div></div>}
@@ -252,7 +259,15 @@ export default function ZimmedarRegistration() {
             <Field label="Your mobile number *" value={form.mobile} onChange={(v) => update("mobile", v)} autoComplete="tel" inputMode="tel" placeholder="Private contact number" />
             <SelectField label="Who is submitting this request? *" value={form.applicantRole} onChange={(v) => update("applicantRole", v)} options={["Imam", "Mutawalli", "Committee president", "Committee secretary", "Committee member", "Authorised representative", "Other"]} />
             <Field label="Position in mosque" value={form.position} onChange={(v) => update("position", v)} placeholder="Optional — e.g. Committee secretary" />
-            <Field label="Mosque official contact" value={form.officialPhone} onChange={(v) => update("officialPhone", v)} inputMode="tel" placeholder="Optional — kept private" />
+            <Field label="Private mosque official contact" value={form.officialPhone} onChange={(v) => update("officialPhone", v)} inputMode="tel" placeholder="Optional — used only for verification" />
+            <div className="sm:col-span-2 rounded-2xl border border-champagne/35 bg-champagne/[.08] p-4 dark:bg-champagne/[.05]">
+              <p className="text-[15px] font-bold">Official public contact (OVT)</p>
+              <p className="mt-1 text-[13px] leading-6 text-slate-500">Add one <strong>public contact person</strong> — for example the Imam, Muazzin or mosque office — so visitors and people outside Moradabad can contact the mosque. Leave private personal numbers blank.</p>
+              <div className="mt-4 grid gap-5 sm:grid-cols-2">
+                <Field label="OVT contact person (Imam / Muazzin / office)" value={form.publicContactName} onChange={(v) => update("publicContactName", v)} placeholder="e.g. Imam / Muazzin / Mosque Office" />
+                <Field label="OVT contact number" value={form.publicContactPhone} onChange={(v) => update("publicContactPhone", v)} inputMode="tel" placeholder="Shown to users" />
+              </div>
+            </div>
             <div className="sm:col-span-2"><Field label="Mosque name *" value={form.mosqueName} onChange={(v) => update("mosqueName", v)} placeholder="Full mosque name" /></div>
             <div className="sm:col-span-2"><Field label="Complete mosque address *" value={form.mosqueAddress} onChange={(v) => update("mosqueAddress", v)} placeholder="Street, landmark and area" /><div className="mt-5"><Field label="Locality *" value={form.locality} onChange={(v) => update("locality", v)} placeholder="e.g. Katghar" /></div></div>
             <div className="sm:col-span-2"><LocationAssistant idPrefix="registration-mosque" value={{ googleMapsUrl: form.googleMapsUrl, latitude: form.latitude, longitude: form.longitude }} onChange={(location) => { setForm((current) => ({ ...current, ...location })); setError(""); }} /></div>

@@ -26,6 +26,7 @@ gcloud services enable sheets.googleapis.com --project=YOUR_PROJECT_ID
 5. In that workbook, open **Extensions → Apps Script**.
 6. Replace the editor's `Code.gs` with the complete included `google-apps-script/Code.gs`, save, select `setupMasjidConnectWorkbook`, and click **Run**.
 7. Review and approve the script's Google authorization. This bound script only builds/formats worksheets and formulas; it does not need or store the service-account key.
+8. Run `verifyMasjidConnectWorkbook` from the same editor. It must report **all 24 tabs** (DASHBOARD, three presentation views and 20 canonical data tabs) and the workbook timezone `Asia/Kolkata`. Setup sets IST automatically, unhides every tab and converts old ISO timestamps; the same conversion is available later from **Masjid Connect → Normalise timestamps to IST**.
 
 ## 3. Add server-only Vercel variables
 
@@ -53,9 +54,11 @@ Never use a `NEXT_PUBLIC_` prefix for these values and never commit a real `.env
 1. Open the deployed website's **Super Admin → Google Sheets** panel.
 2. Confirm credentials and destination are reported as configured.
 3. Run **Full reconciliation** once. It should finish without failed datasets.
-4. Confirm `DASHBOARD`, **Visitors & Users**, **Masjids**, **Manager Directory**, and the canonical data tabs are present and formatted.
-5. Submit a visitor name and optional favourite mosque on the website. Confirm the private `VISITOR_PROFILES` row receives the name and visit details. If the optional visitor workbook is configured, check there instead.
-6. Publish a test announcement/event/prayer-time update and confirm its automatic row appears without another reconciliation.
+4. Confirm `DASHBOARD`, **Visitors & Users**, **Masjids**, **Manager Directory**, and all 20 canonical data tabs are present and formatted — 24 tabs in total, all visible. Seeing only `VISITOR_PROFILES` and `VISITOR_ACTIVITY` means setup did not finish: run `setupMasjidConnectWorkbook()` in the bound Apps Script editor, then run **Full reconciliation** here. The status panel now names missing tabs.
+5. Confirm timestamps are written as `YYYY-MM-DD hh:mm:ss AM/PM IST`, not raw `...Z` UTC values. This applies to visitor, manager, event, announcement, settings and audit timestamps.
+6. Submit a visitor name and optional favourite mosque on the website. Confirm the private `VISITOR_PROFILES` row receives the name and visit details. If the optional visitor workbook is configured, check there instead.
+7. Publish a test city event and announcement. Confirm they appear on the home page in **Latest city event** and **Latest update**, and that the city event row is written to `CITY_EVENTS`. If no city event is published, the home-page city-event card is intentionally absent.
+8. Publish a test prayer-time update and confirm its automatic row appears without another reconciliation. On public mosque profiles, confirm the explicitly public mosque contact is visible while private/manager numbers remain hidden.
 
 ## Common errors
 

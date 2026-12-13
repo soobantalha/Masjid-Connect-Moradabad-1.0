@@ -8,7 +8,7 @@ Google Sheets is the operational record for website entries. Firestore is limite
 2. Use the existing Firebase service account or a dedicated least-privilege service account.
 3. Store the complete JSON key in server-only `GOOGLE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_JSON` in Vercel. Never expose it through `NEXT_PUBLIC_` or commit it.
 4. Create a destination Google Sheet and share it with the service account's `client_email` as **Editor**.
-5. In the new workbook, open **Extensions → Apps Script**, replace `Code.gs` with the complete contents of `google-apps-script/Code.gs`, save, and run `setupMasjidConnectWorkbook()` once. Review and approve the authorization prompt. The script creates the premium `DASHBOARD`, the professionally formatted **Visitors & Users**, **Masjids** and **Manager Directory** views, and all canonical data worksheets. It does not ask for or store a service-account key.
+5. In the new workbook, open **Extensions → Apps Script**, replace `Code.gs` with the complete contents of `google-apps-script/Code.gs`, save, and run `setupMasjidConnectWorkbook()` once. Review and approve the authorization prompt. The script creates and unhides **24 tabs**: the premium `DASHBOARD`, the professionally formatted **Visitors & Users**, **Masjids** and **Manager Directory** views, and all 20 canonical data worksheets. It also sets the workbook timezone to `Asia/Kolkata` and converts legacy ISO timestamp cells to readable IST. It does not ask for or store a service-account key.
 6. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_URL` to the new workbook's full `https://docs.google.com/spreadsheets/d/...` URL in Vercel and redeploy. The older `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` remains supported, but the URL variable takes precedence. Do **not** use a `script.google.com/macros/.../exec` Apps Script web-app address; the server integration requires an actual spreadsheet destination and rejects that configuration explicitly.
 7. Optional: create a second private workbook for visitor reporting, repeat the Apps Script setup there, share it with the same service-account email as **Editor**, and set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_URL`. Visitor profiles then go to this separate private user workbook instead of the operational master workbook. Without it, the master workbook's `VISITOR_PROFILES` worksheet holds them separately from aggregate `VISITORS` analytics.
 7. Alternatively, keep using the private `integration_settings/google_sheets` per-master registry created by the Firestore bootstrap. The sync uses each registered workbook's `Data` tab and falls back to the master workbook for datasets that are not registered.
@@ -35,7 +35,7 @@ Each run creates a `sheets_sync_logs` record with per-dataset status, row counts
 
 ## Master datasets
 
-`MASTER_MASJID`, `MANAGER_USERS`, `VISITORS`, `VISITOR_PROFILES`, `ANNOUNCEMENTS`, `MANAGER_EVENTS`, `CITY_EVENTS`, `PLATFORM_SETTINGS`, `TEAM_ACCESS`, `AD_SETTINGS`, `MANAGER_ACTIVITY`, `PRAYER_LOGS`, `VERIFICATION`, `EVENTS`, `NOTIFICATIONS`, `AUDIT_LOGS`, `MONTHLY_REPORTS`, `MOSQUE_ANALYTICS`, `AD_REVENUE_REPORTS`.
+`MASTER_MASJID`, `MANAGER_USERS`, `VISITORS`, `VISITOR_PROFILES`, `VISITOR_ACTIVITY`, `ANNOUNCEMENTS`, `MANAGER_EVENTS`, `CITY_EVENTS`, `PLATFORM_SETTINGS`, `TEAM_ACCESS`, `AD_SETTINGS`, `MANAGER_ACTIVITY`, `PRAYER_LOGS`, `VERIFICATION`, `EVENTS`, `NOTIFICATIONS`, `AUDIT_LOGS`, `MONTHLY_REPORTS`, `MOSQUE_ANALYTICS`, `AD_REVENUE_REPORTS`.
 
 ## Individual mosque workbooks
 
@@ -60,6 +60,36 @@ Without a mapping, the master workbook receives prefixed profile, timing, Jamaat
 - Report rows are bounded to avoid runaway writes.
 - Revenue rows remain “not connected” until real AdSense reporting is configured.
 - No visitor, revenue, mosque, event or announcement rows are fabricated.
+
+
+## Repairing a workbook that shows only two visitor tabs
+
+`VISITOR_PROFILES` and `VISITOR_ACTIVITY` are created by visitor traffic. They
+are not the complete workbook. If those are the only tabs visible, the
+workbook has not completed the current setup path yet.
+
+1. In the workbook, open **Extensions → Apps Script**, replace the entire old
+   `Code.gs` with the current `google-apps-script/Code.gs`, save, select
+   `setupMasjidConnectWorkbook`, and run it once. Authorise the requested
+   Sheets access. This creates the `DASHBOARD`, the three presentation views
+   (`Visitors & Users`, `Masjids`, `Manager Directory`) and all 20 canonical
+   data tabs before applying formatting. It does not clear data rows.
+2. Deploy the current website build to Vercel and confirm the server-only
+   workbook URL/service-account variables are present.
+3. Open **Super Admin → Google Sheets** and run **Full reconciliation**. The
+   current server first ensures the complete structure, then repairs each
+   dataset. Check the per-dataset results rather than assuming success.
+4. Confirm timestamps display as `YYYY-MM-DD hh:mm:ss AM/PM IST`. The server
+   converts ISO/Date values to Asia/Kolkata before writing them; application
+   logic converts them back to UTC when reading. For an older workbook, run
+   **Masjid Connect → Normalise timestamps to IST** (or rerun the setup) to
+   convert existing `...Z` cells. `verifyMasjidConnectWorkbook()` reports the
+   complete tab count and timezone.
+
+If the two-tab state remains after this, the Apps Script editor still contains
+an old copy or the running website deployment is not the current build. Do
+not keep submitting visitor rows to an unverified workbook and treating that
+as a complete setup.
 
 ## Manual verification
 

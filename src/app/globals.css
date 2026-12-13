@@ -285,3 +285,22 @@ html[data-text-scale="large"] .text-lg { font-size: 21px !important; }
 html[data-text-scale="large"] .primary-button, html[data-text-scale="large"] .secondary-button { font-size: 17px; min-height: 58px; }
 html[data-text-scale="large"] .field { font-size: 18px; min-height: 60px; }
 html[data-text-scale="large"] .pill { font-size: 13px; }
+
+/* High-contrast reading defaults for dense cards and manager/admin surfaces. */
+.text-slate-400:not([class*="dark:text-"]) { color: rgb(82 98 113); }
+.text-slate-500:not([class*="dark:text-"]) { color: rgb(65 80 96); }
+.dark .text-slate-400:not([class*="dark:text-"]) { color: rgb(188 203 194); }
+.dark .text-slate-500:not([class*="dark:text-"]) { color: rgb(190 205 196); }
+
+@media (prefers-contrast: more) {
+  :root {
+    --border: 177 187 180;
+    --hairline: rgba(12, 48, 37, .2);
+  }
+  .dark {
+    --border: 80 105 92;
+    --hairline: rgba(255, 255, 255, .22);
+  }
+  .solid-card, .glass-card, .premium-panel, .app-card { border-width: 1.5px; }
+  .primary-button { outline: 1px solid rgba(215, 187, 122, .65); outline-offset: -3px; }
+}

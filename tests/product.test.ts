@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyAutomaticMaghrib, calculateMoradabadPrayers, dateFromKey, formatCountdown, getNextPrayer, getNextPrayerForMode } from "@/lib/prayer";
+import { applyAutomaticMaghrib, calculateMoradabadPrayers, dateFromKey, formatCountdown, getNextCityNamaz, getNextPrayer, getNextPrayerForMode, scheduleTimingIssues, selectBestSchedule } from "@/lib/prayer";
 import { mapsUrl } from "@/lib/data";
 import type { DailyPrayers } from "@/lib/types";
 
@@ -29,6 +29,18 @@ describe("Moradabad prayer engine", () => {
     expect(next.isJamaat).toBe(true);
   });
 
+  it("uses the next obligatory Namaz start for the city Next Event, never Sunrise", () => {
+    const from = new Date("2026-12-09T06:00:00+05:30");
+    const next = getNextCityNamaz(schedule, from);
+    expect(next).toMatchObject({ name: "dhuhr", isJamaat: false });
+    expect(next.at.toISOString()).toBe(new Date("2026-12-09T12:08:00+05:30").toISOString());
+    const afterIsha = new Date("2026-12-09T23:30:00+05:30");
+    const tomorrowFajr = getNextCityNamaz(schedule, afterIsha);
+    expect(tomorrowFajr.name).toBe("fajr");
+    expect(tomorrowFajr.at.getTime()).toBeGreaterThan(afterIsha.getTime());
+    expect(tomorrowFajr.at.toISOString()).toBe(new Date("2026-12-10T05:33:00+05:30").toISOString());
+  });
+
   it("can focus on the next Azaan or next published Jamaat", () => {
     const from = new Date("2026-12-09T12:30:00+05:30");
     const azaan = getNextPrayerForMode(schedule, from, "azaan");
@@ -55,6 +67,31 @@ describe("Moradabad prayer engine", () => {
   it("formats countdown values safely", () => {
     expect(formatCountdown(3_723_000)).toBe("01:02:03");
     expect(formatCountdown(-1)).toBe("00:00:00");
+  });
+});
+
+describe("best available mosque schedule", () => {
+  const baseChoice = {
+    mosque: { id: "m1", name: "A Valid Masjid" },
+    schedule: { mosqueId: "m1", date: "2026-12-09", timings: schedule, source: "mosque-verified" as const, updatedAt: "2026-12-09T05:00:00.000Z" },
+  };
+
+  it("rejects an impossible verified Jamaat such as Fajr at 10:20", () => {
+    const brokenTimings = { ...schedule, fajr: { azaan: "05:33", jamaat: "10:20" } };
+    expect(scheduleTimingIssues(brokenTimings)).toBeGreaterThan(0);
+    const broken = {
+      mosque: { id: "broken", name: "A Broken Masjid" },
+      schedule: { mosqueId: "broken", date: "2026-12-09", timings: brokenTimings, source: "mosque-verified" as const, updatedAt: "2026-12-09T06:00:00.000Z" },
+    };
+    expect(selectBestSchedule([broken, baseChoice], new Date("2026-12-09T07:00:00+05:30"))?.mosque.id).toBe("m1");
+  });
+
+  it("prefers a verified complete schedule over a calculated estimate", () => {
+    const estimate = {
+      mosque: { id: "estimate", name: "A Calculated Masjid" },
+      schedule: { mosqueId: "estimate", date: "2026-12-09", timings: schedule, source: "calculated-estimate" as const },
+    };
+    expect(selectBestSchedule([estimate, baseChoice], new Date("2026-12-09T07:00:00+05:30"))?.mosque.id).toBe("m1");
   });
 });
 

@@ -56,7 +56,7 @@ export default function ContactPage() {
         <div className="rounded-[28px] bg-emerald-950 p-6 text-white sm:p-8">
           <ShieldCheck size={25} className="text-champagne" />
           <h2 className="mt-4 font-display text-[22px] font-bold">Privacy comes first</h2>
-          <p className="mt-3 text-[14px] leading-7 text-white/60">Public mosque profiles never show manager or mosque phone numbers. Operational contact details are restricted to the authorised owner/team. Visitors never need to provide a phone number.</p>
+          <p className="mt-3 text-[14px] leading-7 text-white/60">Public mosque profiles show only contact numbers that a mosque explicitly marks as public. Manager numbers and verification contacts stay restricted. Visitors never need to provide a phone number.</p>
         </div>
         <div className="solid-card rounded-[28px] p-6 sm:p-8">
           <Building2 size={23} className="text-champagne-dark dark:text-champagne" />

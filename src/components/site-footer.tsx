@@ -39,7 +39,7 @@ export function SiteFooter() {
             <FooterLink href="/advertising-disclosure">Advertising disclosure</FooterLink>
             <FooterLink href="/admin">Administration</FooterLink>
           </div>
-          <p className="mt-5 flex items-start gap-2 text-[13px] leading-6 text-white/45"><ShieldCheck size={16} className="mt-1 shrink-0 text-champagne" />Private manager and administrator areas are access-controlled. Phone numbers are never shown publicly.</p>
+          <p className="mt-5 flex items-start gap-2 text-[13px] leading-6 text-white/45"><ShieldCheck size={16} className="mt-1 shrink-0 text-champagne" />Private manager and administrator areas are access-controlled. Only mosque contacts explicitly marked public are displayed.</p>
           <div className="mt-4 flex flex-col items-start gap-1 text-[13px] text-white/60"><a href={`mailto:${SITE_CONTACT.email}`} className="inline-flex min-h-11 items-center break-all hover:text-white">{SITE_CONTACT.email}</a></div>
         </div>
       </div>

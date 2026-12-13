@@ -171,7 +171,8 @@ export async function POST(request: Request) {
         updatedAt: FieldValue.serverTimestamp(),
       };
       for (const key of [
-        "postalCode", "phone", "latitude", "longitude", "googleMapsUrl", "facilities",
+        "postalCode", "phone", "publicContactName", "publicContactPhone",
+        "latitude", "longitude", "googleMapsUrl", "facilities",
         "imamName", "mutawalliName", "maktabAvailable", "maktabDetails",
         "janazahAvailable", "charpaiAvailable", "charpaiCount",
       ] as const) {

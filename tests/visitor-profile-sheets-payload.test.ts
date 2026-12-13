@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => {
   const get = vi.fn(async (..._args: unknown[]) => ({ data: { values: [] } }));
   const update = vi.fn(async (..._args: unknown[]) => ({ data: {} }));
   const batchUpdate = vi.fn(async (..._args: unknown[]) => ({ data: { replies: [{ addSheet: { properties: { sheetId: 1 } } }] } }));
+  const valuesBatchUpdate = vi.fn(async (..._args: unknown[]) => ({ data: {} }));
   const spreadsheetGet = vi.fn(async (..._args: unknown[]) => ({
     data: {
       sheets: [{
@@ -17,7 +18,7 @@ const mocks = vi.hoisted(() => {
       }],
     },
   }));
-  return { append, get, update, batchUpdate, spreadsheetGet };
+  return { append, get, update, batchUpdate, valuesBatchUpdate, spreadsheetGet };
 });
 
 vi.mock("server-only", () => ({}));
@@ -29,7 +30,7 @@ vi.mock("googleapis/build/src/apis/sheets", () => ({
     spreadsheets: {
       get: mocks.spreadsheetGet,
       batchUpdate: mocks.batchUpdate,
-      values: { get: mocks.get, update: mocks.update, append: mocks.append, clear: vi.fn() },
+      values: { get: mocks.get, update: mocks.update, append: mocks.append, clear: vi.fn(), batchUpdate: mocks.valuesBatchUpdate },
     },
   }),
 }));
@@ -67,6 +68,8 @@ describe("visitor profile Sheets request payload", () => {
     const row = request.requestBody.values[0];
     expect(row[1]).toBe("Ahmed Khan");
     expect(row[3]).toBe("Jama Masjid");
+    expect(row[6]).toMatch(/IST$/);
+    expect(row[7]).toMatch(/IST$/);
     expect(row[8]).toMatch(/^=HYPERLINK\("https?:\/\/[^"]+\/mosques\/mcm-mbd-test","Open preferred mosque"\)$/);
     for (const value of row) {
       expect(["string", "number", "boolean"]).toContain(typeof value);

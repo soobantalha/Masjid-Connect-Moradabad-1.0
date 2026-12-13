@@ -1,14 +1,24 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Clock3, MapPin, Navigation, Settings } from "lucide-react";
-import { displayClock, formatCountdown, getNextPrayerForMode, PRAYER_ORDER, type PrayerFocus } from "@/lib/prayer";
+import { Bell, CalendarDays, Clock3, MapPin, Navigation, Settings } from "lucide-react";
+import { displayClock, formatCountdown, getNextCityNamaz, getNextPrayerForMode, PRAYER_ORDER, type PrayerFocus } from "@/lib/prayer";
 import { PRAYER_LABELS, type DailyPrayers, type PrayerName } from "@/lib/types";
 import { usePreferences } from "@/lib/preferences";
 import { t, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-export function NextPrayerCard({ timings, compact = false }: { timings: DailyPrayers; compact?: boolean }) {
+export function NextPrayerCard({
+  timings,
+  compact = false,
+  variant = "mosque",
+  locationLabel,
+}: {
+  timings: DailyPrayers;
+  compact?: boolean;
+  variant?: "mosque" | "city";
+  locationLabel?: string;
+}) {
   const [now, setNow] = useState<Date | null>(null);
   const [focus, setFocus] = useState<PrayerFocus>("next");
   const { preferences } = usePreferences();
@@ -19,9 +29,14 @@ export function NextPrayerCard({ timings, compact = false }: { timings: DailyPra
   }, []);
 
   if (!now) return <div className={cn("glass-card animate-pulse rounded-[28px]", compact ? "h-44" : "min-h-[310px]")} />;
-  const next = getNextPrayerForMode(timings, now, focus);
+  const cityMode = variant === "city";
+  const next = cityMode ? getNextCityNamaz(timings, now) : getNextPrayerForMode(timings, now, focus);
+  const moradabadDay = (date: Date) => new Intl.DateTimeFormat("en-GB", {
+    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Kolkata",
+  }).format(date);
+  const nextDayLabel = next && moradabadDay(next.at) === moradabadDay(now) ? "Today" : "Tomorrow";
   const focusOptions: { id: PrayerFocus; label: string }[] = [
-    { id: "next", label: "Next event" },
+    { id: "next", label: "Next Namaz" },
     { id: "azaan", label: t(preferences.locale, "azaan") },
     { id: "jamaat", label: t(preferences.locale, "jamaat") },
   ];
@@ -34,20 +49,23 @@ export function NextPrayerCard({ timings, compact = false }: { timings: DailyPra
       <div className="relative">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.17em] text-champagne">
-            <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-champagne opacity-40" /><span className="relative inline-flex h-2 w-2 rounded-full bg-champagne" /></span>
-            {focus === "next" ? t(preferences.locale, "nextPrayer") : focus === "azaan" ? t(preferences.locale, "nextAzaan") : t(preferences.locale, "nextJamaat")}
+            {cityMode
+              ? <CalendarDays size={15} aria-hidden="true" />
+              : <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-champagne opacity-40" /><span className="relative inline-flex h-2 w-2 rounded-full bg-champagne" /></span>}
+            {cityMode ? "Next Event · Moradabad Namaz" : focus === "next" ? t(preferences.locale, "nextPrayer") : focus === "azaan" ? t(preferences.locale, "nextAzaan") : t(preferences.locale, "nextJamaat")}
           </div>
-          <div className="flex rounded-[13px] border border-white/10 bg-white/[.07] p-1" role="group" aria-label="Prayer countdown focus">
+          {!cityMode && <div className="flex rounded-[13px] border border-white/10 bg-white/[.07] p-1" role="group" aria-label="Prayer countdown focus">
             {focusOptions.map((option) => <button key={option.id} type="button" aria-pressed={focus === option.id} onClick={() => setFocus(option.id)} className={cn("min-h-[34px] rounded-[9px] px-2.5 py-1.5 text-[11px] font-bold transition", focus === option.id ? "bg-champagne text-emerald-950 shadow-sm" : "text-white/60 hover:text-white")}>{option.label}</button>)}
-          </div>
+          </div>}
         </div>
 
         {next ? <div className={cn("mt-7", compact ? "" : "sm:mt-8")}>
           <div className="flex items-end justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-[12px] font-medium text-white/55">{next.isJamaat ? t(preferences.locale, "jamaat") : t(preferences.locale, "azaan")}</p>
+              <p className="text-[12px] font-semibold uppercase tracking-[.12em] text-white/65">{cityMode ? `Next Namaz start time · ${nextDayLabel}` : next.isJamaat ? t(preferences.locale, "jamaat") : t(preferences.locale, "azaan")}</p>
               <h2 className={cn("mt-1 font-display font-bold leading-none tracking-[-.05em]", compact ? "text-[34px]" : "text-[42px] sm:text-[52px]")}>{PRAYER_LABELS[next.name][preferences.locale]}</h2>
-              <p className="mt-3 text-[15px] font-medium tabular-nums text-white/75">{displayClock(next.isJamaat ? timings[next.name].jamaat : timings[next.name].azaan)}</p>
+              <p className="mt-3 text-[18px] font-bold tabular-nums text-champagne">{displayClock(next.isJamaat ? timings[next.name].jamaat : timings[next.name].azaan)}</p>
+              {cityMode && <p className="mt-1 text-[12px] font-medium text-white/60">Namaz start · {locationLabel ?? "Moradabad"} · calculated Azaan</p>}
             </div>
             <div className="shrink-0 text-right">
               <div className={cn("font-display font-semibold tabular-nums tracking-[-.05em]", compact ? "text-[24px]" : "text-[29px] sm:text-[38px]")}>{formatCountdown(next.at.getTime() - now.getTime())}</div>
@@ -56,9 +74,9 @@ export function NextPrayerCard({ timings, compact = false }: { timings: DailyPra
           </div>
           <div className="mt-6 flex items-center gap-3 border-t border-white/10 pt-4 text-[12px] text-white/55">
             <Clock3 size={14} className="text-champagne" />
-            <span>Live countdown · updates every second</span>
+            <span>{cityMode ? `Start time shown above · ${nextDayLabel} · ${locationLabel ?? "Moradabad"}` : "Live countdown · updates every second"}</span>
           </div>
-        </div> : <div className="mt-8"><h2 className="font-display text-[28px] font-bold">No Jamaat published</h2><p className="mt-2 max-w-sm text-[14px] leading-6 text-white/60">This mosque has not published congregation times yet. Switch to Next event or Azaan for its available schedule.</p></div>}
+        </div> : <div className="mt-8"><h2 className="font-display text-[28px] font-bold">No Jamaat published</h2><p className="mt-2 max-w-sm text-[14px] leading-6 text-white/60">This mosque has not published congregation times yet. Switch to Next Namaz or Azaan for its available schedule.</p></div>}
       </div>
     </div>
   );

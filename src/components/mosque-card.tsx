@@ -2,40 +2,57 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, BadgeCheck, Clock3, Heart, MapPin, Navigation, Share2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, BadgeCheck, Clock3, Heart, MapPin, Navigation, Phone, Share2 } from "lucide-react";
 import type { Mosque } from "@/lib/types";
 import { mapsUrl } from "@/lib/data";
 import { usePreferences } from "@/lib/preferences";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { OFFICIAL_PUBLIC_CONTACT_LABEL } from "@/lib/site";
 
 export function MosqueCard({ mosque, distance, featured = false }: { mosque: Mosque; distance?: number; featured?: boolean }) {
   const { preferences, toggleFavourite } = usePreferences();
   const favourite = preferences.favouriteMosqueId === mosque.id;
+  const initials = mosque.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toUpperCase()).join("") || "M";
   return (
-    <article className={cn("solid-card group relative overflow-hidden rounded-[24px] p-5", featured && "border-champagne/60 bg-gradient-to-br from-white to-champagne/[.08] dark:from-[#103229] dark:to-champagne/5")}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3.5">
-          <Link href={`/mosques/${mosque.id}`} className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-[17px] bg-emerald-950 text-champagne shadow-sm dark:bg-champagne dark:text-emerald-950" aria-label={`View ${mosque.name}`}><MapPin size={21} /></Link>
-          <div className="min-w-0 pt-0.5">
-            <div className="flex items-center gap-1.5">
-              <h3 className="truncate font-display text-[18px] font-bold leading-snug tracking-[-.025em]"><Link href={`/mosques/${mosque.id}`} className="hover:text-emerald-800 dark:hover:text-champagne">{mosque.name}</Link></h3>
-              {mosque.verified && <BadgeCheck size={17} className="shrink-0 fill-emerald-700 text-white dark:fill-champagne dark:text-emerald-950" aria-label="Verified" />}
-            </div>
-            <p className="mt-1 text-[13px] leading-5 text-slate-500 dark:text-slate-400">{mosque.locality}, {mosque.city}</p>
-          </div>
+    <article className={cn("solid-card group relative flex h-full flex-col overflow-hidden rounded-[30px] border-emerald-950/10 p-0 shadow-[0_18px_50px_rgba(6,42,32,.1)] transition duration-300 hover:-translate-y-1 hover:border-champagne/70 hover:shadow-[0_28px_70px_rgba(6,42,32,.2)] dark:border-white/10", featured && "ring-2 ring-champagne/45")}>
+      <div className="relative overflow-hidden bg-[#07271d] px-5 pb-5 pt-5 text-white">
+        <div className="geo-pattern pointer-events-none absolute inset-0 opacity-55" />
+        <div className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-champagne/20 blur-3xl transition group-hover:bg-champagne/30" />
+        <div className="relative flex items-start justify-between gap-3">
+          <Link href={`/mosques/${mosque.id}`} className="flex h-[58px] w-[58px] shrink-0 items-center justify-center rounded-[19px] border border-champagne/40 bg-champagne font-display text-[20px] font-bold tracking-[-.04em] text-emerald-950 shadow-[0_12px_32px_rgba(215,187,122,.2)] transition group-hover:scale-[1.03] group-hover:bg-champagne-light" aria-label={`View ${mosque.name}`}>{initials}</Link>
+          <button onClick={() => toggleFavourite(mosque.id)} className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/[.08] text-white transition hover:border-champagne/60 hover:bg-white/[.14] active:scale-95", favourite && "!border-rose-300/60 !bg-rose-400/20 !text-rose-200")} aria-label={favourite ? "Remove favourite" : "Save favourite"} aria-pressed={favourite}><Heart size={18} fill={favourite ? "currentColor" : "none"} /></button>
         </div>
-        <button onClick={() => toggleFavourite(mosque.id)} className={cn("icon-button !h-11 !w-11 shrink-0", favourite && "!border-rose-200 !bg-rose-50 !text-rose-600 dark:!bg-rose-400/10")} aria-label={favourite ? "Remove favourite" : "Save favourite"} aria-pressed={favourite}><Heart size={18} fill={favourite ? "currentColor" : "none"} /></button>
+        <div className="relative mt-5">
+          <div className="flex flex-wrap items-center gap-2">
+            {mosque.verified && <span className="inline-flex items-center gap-1.5 rounded-full border border-champagne/30 bg-champagne/15 px-2.5 py-1 text-[11px] font-bold text-champagne"><BadgeCheck size={13} />Verified mosque</span>}
+            {distance != null && <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[.08] px-2.5 py-1 text-[11px] font-semibold text-white/80"><Navigation size={12} />{distance.toFixed(1)} km</span>}
+          </div>
+          <h3 className="mt-3 line-clamp-2 font-display text-[22px] font-bold leading-[1.15] tracking-[-.035em] text-white"><Link href={`/mosques/${mosque.id}`} className="transition hover:text-champagne">{mosque.name}</Link></h3>
+          <p className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-white/65"><MapPin size={13} className="shrink-0 text-champagne" />{mosque.locality}, {mosque.city}</p>
+        </div>
       </div>
-      <p className="mt-4 line-clamp-2 min-h-11 text-[14px] leading-[1.6] text-slate-600 dark:text-slate-300">{mosque.address}</p>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        <span className="pill"><Clock3 size={13} />Azaan & Jamaat</span>
-        {distance != null && <span className="pill"><Navigation size={13} />{distance.toFixed(1)} km</span>}
-        {mosque.verified && <span className="pill border-emerald-700/10 text-emerald-800 dark:text-emerald-200"><BadgeCheck size={13} />Verified</span>}
-      </div>
-      <div className="mt-5 grid grid-cols-[1fr_auto] gap-2.5 border-t pt-4">
-        <Link href={`/mosques/${mosque.id}`} className="primary-button !min-h-[48px] !rounded-[15px] !px-4 !py-2.5 !text-[14px]">{t(preferences.locale, "viewTimings")}<ArrowRight size={16} /></Link>
-        <a href={mapsUrl(mosque)} target="_blank" rel="noreferrer" className="secondary-button !min-h-[48px] !rounded-[15px] !px-4 !py-2.5 !text-[14px]"><Navigation size={16} /><span className="hidden min-[380px]:inline">{t(preferences.locale, "directions")}</span></a>
+
+      <div className="flex flex-1 flex-col p-5">
+        <p className="line-clamp-2 min-h-11 text-[14px] leading-[1.65] text-slate-600 dark:text-slate-300">{mosque.address}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="pill"><Clock3 size={13} />Azaan & Jamaat</span>
+          {mosque.facilities?.slice(0, 1).map((facility) => <span key={facility} className="pill">{facility}</span>)}
+        </div>
+
+        {mosque.publicContactPhone && <a href={`tel:${mosque.publicContactPhone.replace(/[^+\d]+/g, "")}`} className="relative mt-4 flex items-center gap-3 overflow-hidden rounded-[20px] border border-champagne/40 bg-[#07271d] px-4 py-4 text-white shadow-[0_12px_30px_rgba(6,42,32,.12)] transition hover:-translate-y-0.5 hover:border-champagne hover:bg-[#0b3528]">
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-champagne text-emerald-950"><Phone size={18} /></span>
+          <span className="min-w-0">
+            <span className="block text-[11px] font-bold uppercase tracking-[.11em] text-champagne">{OFFICIAL_PUBLIC_CONTACT_LABEL}</span>
+            <span className="mt-0.5 block truncate text-[14px] font-bold text-white">{mosque.publicContactName || "Mosque office"}</span>
+            <span className="mt-0.5 block text-[14px] font-semibold tabular-nums text-champagne-light">{mosque.publicContactPhone}</span>
+          </span>
+        </a>}
+
+        <div className="relative mt-5 grid grid-cols-[1fr_auto] gap-2.5 border-t pt-5">
+          <Link href={`/mosques/${mosque.id}`} className="primary-button !min-h-[50px] !rounded-[16px] !px-4 !py-2.5 !text-[14px]">{t(preferences.locale, "viewTimings")}<ArrowRight size={16} /></Link>
+          <a href={mapsUrl(mosque)} target="_blank" rel="noreferrer" className="secondary-button !min-h-[50px] !rounded-[16px] !px-4 !py-2.5 !text-[14px]"><Navigation size={16} /><span className="hidden min-[380px]:inline">{t(preferences.locale, "directions")}</span></a>
+        </div>
       </div>
     </article>
   );

@@ -7,6 +7,7 @@ import { LANGUAGE_OPTIONS, t } from "@/lib/i18n";
 import type { Mosque } from "@/lib/types";
 import { enableVisitorNotifications } from "@/lib/notifications";
 import { isFirebaseConfigured } from "@/lib/firebase";
+import { vapidKey } from "@/lib/env";
 import { BrandMark } from "@/components/logo";
 import { PrivacyNote } from "@/components/notices";
 import {
@@ -29,6 +30,7 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
   const [message, setMessage] = useState("");
   const [profileMessage, setProfileMessage] = useState("");
   const [localProfile, setLocalProfile] = useState<LocalVisitorProfile | null>(null);
+  const pushConfigured = isFirebaseConfigured && Boolean(vapidKey);
 
   useEffect(() => {
     const saved = readLocalVisitorProfile();
@@ -163,7 +165,8 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
         <section className="solid-card rounded-[26px] p-5 sm:p-6">
           <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-emerald-950/[.055] text-emerald-800 dark:bg-white/[.06] dark:text-champagne"><Bell size={20} /></span><h2 className="font-display text-[21px] font-bold tracking-[-.025em]">Notifications</h2></div>
           <div className="mt-4 divide-y">{([{ key: "prayerChanges", label: "Prayer timing changes", text: "When your favourite mosque publishes a meaningful update." }, { key: "events", label: "Events & reminders", text: "Mosque programmes and city-wide community events." }, { key: "announcements", label: "Mosque announcements", text: "General updates from your selected mosque." }, { key: "emergency", label: "Emergency announcements", text: "Urgent information explicitly marked by an authorised publisher." }] as const).map((item) => <div key={item.key} className="flex items-center justify-between gap-4 py-4"><div className="min-w-0"><p className="text-[15px] font-semibold">{item.label}</p><p className="mt-1 text-[13px] leading-5 text-slate-500">{item.text}</p></div><button role="switch" aria-label={item.label} aria-checked={preferences.notifications[item.key]} onClick={() => updatePreferences({ notifications: { ...preferences.notifications, [item.key]: !preferences.notifications[item.key] } })} className="relative h-11 w-[64px] shrink-0"><span className={cn("absolute inset-x-0 top-1.5 mx-auto h-8 w-[54px] rounded-full transition", preferences.notifications[item.key] ? "bg-emerald-700" : "bg-slate-300 dark:bg-white/20")} /><span className={cn("absolute top-[10px] h-6 w-6 rounded-full bg-white shadow transition-all", preferences.notifications[item.key] ? "left-[31px]" : "left-[9px]")} /></button></div>)}</div>
-          <button onClick={enablePush} disabled={pushBusy || !isFirebaseConfigured} className="primary-button mt-5 w-full">{pushBusy ? <LoaderCircle size={18} className="animate-spin" /> : <Smartphone size={18} />}{isFirebaseConfigured ? "Enable browser push" : "Push unavailable until Firebase is configured"}</button>
+          <button onClick={enablePush} disabled={pushBusy || !pushConfigured} className="primary-button mt-5 w-full">{pushBusy ? <LoaderCircle size={18} className="animate-spin" /> : <Smartphone size={18} />}{pushConfigured ? "Enable browser push" : "Browser push is not configured yet"}</button>
+          {!pushConfigured && <p className="mt-3 text-[13px] leading-6 text-slate-500">Prayer times, events and announcements remain available in the app. Push delivery can be enabled after the deployment adds its public VAPID key.</p>}
           {message && <p className="mt-3 rounded-[15px] bg-emerald-950/[.035] p-3.5 text-[13px] leading-6 text-slate-500 dark:bg-white/5">{message}</p>}
         </section>
       </div>

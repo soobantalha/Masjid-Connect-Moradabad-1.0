@@ -131,7 +131,7 @@ export default function ZimmedarDashboard() {
 function Overview({ timings, events, logs, setTab, mosqueName, displayName }: { timings: DailyPrayers; events: MosqueEvent[]; logs: UpdateLog[]; setTab: (tab: Tab) => void; mosqueName: string; displayName: string }) {
   return <><PageHeader eyebrow="Mosque Manager portal" title={`Assalamu alaikum, ${displayName}`} description={`Manage verified public information for ${mosqueName}.`} action={<button className="primary-button" onClick={() => setTab("timings")}>Update prayer times</button>} />
     <div className="grid gap-4 sm:grid-cols-3"><StatCard icon={Clock3} label="Today’s Fajr Jamaat" value={displayClock(timings.fajr.jamaat)} /><StatCard icon={CalendarDays} label="Mosque events" value={String(events.length)} /><StatCard icon={ShieldCheck} label="Account status" value="Verified" /></div>
-    <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]"><PrayerTimesPanel timings={timings} source="mosque-verified" mosqueName={mosqueName} /><div className="space-y-5"><div className="solid-card rounded-[26px] p-5"><h3 className="font-display font-bold">Quick actions</h3><div className="mt-4 space-y-2"><QuickButton icon={Building2} label="Edit mosque profile" onClick={() => setTab("mosque")} /><QuickButton icon={Clock3} label="Update Azaan & Jamaat" onClick={() => setTab("timings")} /><QuickButton icon={CalendarDays} label="Add mosque event" onClick={() => setTab("events")} /><QuickButton icon={Megaphone} label="Publish announcement" onClick={() => setTab("announcements")} /><QuickButton icon={Settings} label="Account & verification status" onClick={() => setTab("account")} /></div></div><div className="solid-card rounded-[26px] p-5"><div className="flex items-center gap-2"><Sparkles size={16} className="text-champagne-dark" /><h3 className="font-display font-bold">Recent activity</h3></div><div className="mt-4 space-y-4">{logs.slice(0, 3).map((log) => <div key={log.id} className="border-l-2 border-champagne pl-3"><p className="text-xs font-bold">{log.type}</p><p className="mt-1 text-[11px] text-slate-500">{log.summary}</p><p className="mt-1 text-[9px] text-slate-400">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(log.createdAt))}</p></div>)}{!logs.length && <p className="text-xs text-slate-400">Published updates will appear here.</p>}</div></div></div></div>
+    <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_340px]"><PrayerTimesPanel timings={timings} source="mosque-verified" mosqueName={mosqueName} /><div className="space-y-5"><div className="solid-card rounded-[26px] p-5"><h3 className="font-display font-bold">Quick actions</h3><div className="mt-4 space-y-2"><QuickButton icon={Building2} label="Edit mosque profile" onClick={() => setTab("mosque")} /><QuickButton icon={Clock3} label="Update Azaan & Jamaat" onClick={() => setTab("timings")} /><QuickButton icon={CalendarDays} label="Add mosque event" onClick={() => setTab("events")} /><QuickButton icon={Megaphone} label="Publish announcement" onClick={() => setTab("announcements")} /><QuickButton icon={Sparkles} label="View user & manager demo" onClick={() => { window.location.href = "/home#demo"; }} /><QuickButton icon={Settings} label="Account & verification status" onClick={() => setTab("account")} /></div></div><div className="solid-card rounded-[26px] p-5"><div className="flex items-center gap-2"><Sparkles size={16} className="text-champagne-dark" /><h3 className="font-display font-bold">Recent activity</h3></div><div className="mt-4 space-y-4">{logs.slice(0, 3).map((log) => <div key={log.id} className="border-l-2 border-champagne pl-3"><p className="text-xs font-bold">{log.type}</p><p className="mt-1 text-[11px] text-slate-500">{log.summary}</p><p className="mt-1 text-[9px] text-slate-400">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(log.createdAt))}</p></div>)}{!logs.length && <p className="text-xs text-slate-400">Published updates will appear here.</p>}</div></div></div></div>
   </>;
 }
 
@@ -150,6 +150,8 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
     state: mosque.state,
     postalCode: mosque.postalCode ?? "",
     phone: mosque.phone ?? "",
+    publicContactName: mosque.publicContactName ?? "",
+    publicContactPhone: mosque.publicContactPhone ?? "",
     latitude: mosque.latitude?.toString() ?? "",
     longitude: mosque.longitude?.toString() ?? "",
     googleMapsUrl: mosque.googleMapsUrl ?? "",
@@ -191,6 +193,8 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
           state: form.state,
           postalCode: form.postalCode.trim() || null,
           phone: form.phone.trim() || null,
+          publicContactName: form.publicContactName.trim() || null,
+          publicContactPhone: form.publicContactPhone.trim() || null,
           latitude,
           longitude,
           googleMapsUrl: form.googleMapsUrl.trim() || null,
@@ -219,7 +223,7 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
   return <> <PageHeader eyebrow="Public identity" title="Mosque profile" description="Keep your assigned mosque’s public details accurate. Verification, active status, ownership and the mosque ID remain controlled by the Super Admin." />
     <form onSubmit={save} className="grid gap-6 xl:grid-cols-[1fr_320px]">
       <div className="solid-card rounded-[28px] p-6 sm:p-7">
-        <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><Building2 size={20} /></span><div><h2 className="font-display text-lg font-bold">Mosque details</h2><p className="mt-0.5 text-[11px] text-slate-400">Public directory details and private operational contact</p></div></div>
+        <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><Building2 size={20} /></span><div><h2 className="font-display text-lg font-bold">Mosque details</h2><p className="mt-0.5 text-[11px] text-slate-400">Public directory details, one public contact and private operational contact</p></div></div>
         <div className="mt-6 grid gap-5 sm:grid-cols-2">
           <Input label="Mosque name" value={form.name} onChange={(value) => update("name", value)} required />
           <Input label="Locality" value={form.locality} onChange={(value) => update("locality", value)} required />
@@ -228,6 +232,14 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
           <Input label="State" value={form.state} onChange={(value) => update("state", value)} required />
           <Input label="Postal code" value={form.postalCode} onChange={(value) => update("postalCode", value)} />
           <Input label="Official phone (private)" value={form.phone} onChange={(value) => update("phone", value)} type="tel" />
+          <div className="sm:col-span-2 rounded-2xl border border-champagne/35 bg-champagne/[.07] p-4">
+            <p className="text-xs font-bold">Official public contact (OVT)</p>
+            <p className="mt-1 text-[11px] leading-5 text-slate-500">Add one public contact person — for example the Imam, Muazzin or mosque office — so visitors and people outside Moradabad can contact the mosque. Do not enter a private personal number.</p>
+            <div className="mt-4 grid gap-5 sm:grid-cols-2">
+              <Input label="OVT contact person (Imam / Muazzin / office)" value={form.publicContactName} onChange={(value) => update("publicContactName", value)} />
+              <Input label="OVT contact number (shown to users)" value={form.publicContactPhone} onChange={(value) => update("publicContactPhone", value)} type="tel" />
+            </div>
+          </div>
           <div className="sm:col-span-2"><LocationAssistant idPrefix="manager-mosque" value={{ googleMapsUrl: form.googleMapsUrl, latitude: form.latitude, longitude: form.longitude }} onChange={(location) => { setForm((current) => ({ ...current, ...location })); setSaved(""); }} /></div>
           <label className="sm:col-span-2"><span className="label">Facilities (comma separated)</span><input className="field" value={form.facilities} onChange={(e) => update("facilities", e.target.value)} placeholder="Wudu area, Women’s prayer area, Parking" /><span className="mt-1.5 block text-[12px] text-slate-400">Up to 30 facilities. These appear as public tags on your mosque page.</span></label>
           <Input label="Imam name (optional)" value={form.imamName} onChange={(value) => update("imamName", value)} />
@@ -249,7 +261,8 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
         <div className="mt-6 flex justify-end"><button disabled={busy} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}Save & publish profile</button></div>
       </div>
       <aside className="space-y-5">
-        <div className="solid-card rounded-[26px] p-6"><p className="eyebrow">Current public record</p><h2 className="mt-2 font-display text-xl font-bold">{mosque.name}</h2><p className="mt-3 flex gap-2 text-xs leading-5 text-slate-500"><MapPin size={14} className="mt-0.5 shrink-0 text-champagne-dark" />{mosque.address}, {mosque.locality}, {mosque.city}, {mosque.state} {mosque.postalCode}</p>{mosque.phone && <p className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Phone size={13} />{mosque.phone}</p>}<div className="mt-4 flex flex-wrap gap-2">{mosque.facilities?.map((facility) => <span key={facility} className="pill">{facility}</span>)}</div></div>
+        <div className="solid-card rounded-[26px] p-6"><p className="eyebrow">Current public record</p><h2 className="mt-2 font-display text-xl font-bold">{mosque.name}</h2><p className="mt-3 flex gap-2 text-xs leading-5 text-slate-500"><MapPin size={14} className="mt-0.5 shrink-0 text-champagne-dark" />{mosque.address}, {mosque.locality}, {mosque.city}, {mosque.state} {mosque.postalCode}</p>{mosque.phone && <p className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Phone size={13} />Private: {mosque.phone}</p>}
+          {mosque.publicContactPhone && <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-emerald-800 dark:text-champagne"><Phone size={13} />{mosque.publicContactName || "Public contact"}: {mosque.publicContactPhone}</p>}<div className="mt-4 flex flex-wrap gap-2">{mosque.facilities?.map((facility) => <span key={facility} className="pill">{facility}</span>)}</div></div>
         <div className="rounded-[26px] bg-emerald-950 p-6 text-white"><ShieldCheck size={20} className="text-champagne" /><h3 className="mt-3 font-display font-bold">Server-enforced isolation</h3><p className="mt-2 text-xs leading-6 text-white/55">The server uses your verified session’s mosque ID. It ignores any mosque ID sent by the browser, so another mosque’s profile cannot be edited.</p></div>
         <div className="solid-card rounded-[26px] p-6"><Globe2 size={18} className="text-champagne-dark" /><h3 className="mt-3 font-display font-bold">Publication</h3><p className="mt-2 text-xs leading-6 text-slate-500">Saved details become visible on public surfaces after their short cache refresh. A private audit entry records old and new values.</p></div>
       </aside>

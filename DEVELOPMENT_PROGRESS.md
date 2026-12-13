@@ -6,6 +6,15 @@
 > The first revision section below is the current architecture and verification state. Older sections are retained as historical implementation/deployment notes; where they describe optional visitor profiles or approval-before-Sheets writes, the newer section supersedes them.
 
 
+## Founder, public-contact and high-contrast public UI (2026-12-13)
+
+- Rebuilt the About founder section around **Sooban Talha, Founder of Sooban Talha Technologies**, with a clearer personal message, three operating principles and a link to the company. The public wording keeps Azaan/Jamaat, calculated/verified and public/private distinctions explicit.
+- Mosque cards now use a high-contrast emerald/champagne header, monogram, verification badge, clear locality, prominent official public contact and full-width actions. Mosque detail pages always explain the official public contact (OVT) area; when no public number is published they say so instead of exposing private manager/verification numbers.
+- The home **Next Event** now explicitly names Moradabad Namaz and shows the next obligatory Namaz start time (Sunrise excluded). The former Azaan/Jamaat-style quick card is the latest city event and is absent when no current/upcoming city event exists. Added a practical public-contact announcement-style card and linked the user/manager guided demos to their real screens.
+- Daily Schedule continues to resolve the visitor’s saved favourite first, then falls back to the highest-ranked valid mosque-published/complete/recent schedule. Settings no longer presents a failing push button when no VAPID key is deployed.
+- Apps Script setup now creates/unhides all 24 workbook tabs, formats them, sets `Asia/Kolkata`, converts legacy ISO timestamps to IST and reports the resulting tab count. `verifyMasjidConnectWorkbook()` and **Normalise timestamps to IST** are available from the workbook menu.
+- Public Urdu/Arabic phrase coverage was extended for the new copy. TypeScript, all 111 tests, `Code.gs` syntax validation and the production Next.js build pass in this workspace. Live owner-side workbook/deployment checks remain: no live Sheets, Vercel, email or Play action was performed here.
+
 ## Direct-Sheets visitor repair and premium workbook (2026-12-13)
 
 - Fixed the visitor-profile write payload: trusted hyperlinks are serialized as plain `USER_ENTERED` strings, never `{ formula: ... }` structs. Raw visitor-controlled formula text is still neutralized, including text beginning with `=HYPERLINK(`.

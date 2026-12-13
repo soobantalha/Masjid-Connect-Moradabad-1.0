@@ -222,7 +222,7 @@ export default function RamzanPage() {
         <div className="solid-card rounded-[26px] p-6">
           <MapPin size={22} className="text-champagne-dark dark:text-champagne" />
           <h3 className="mt-4 font-display text-[20px] font-bold">Plan your journey</h3>
-          <p className="mt-2 text-[14px] leading-7 text-slate-500">Open a verified mosque profile for its address, facilities and Google Maps directions. Contact details stay private.</p>
+          <p className="mt-2 text-[14px] leading-7 text-slate-500">Open a verified mosque profile for its address, facilities and Google Maps directions. Only explicitly public mosque contacts are shown.</p>
           <Link href="/explore" className="mt-4 inline-flex min-h-11 items-center gap-2 text-[14px] font-bold text-emerald-800 dark:text-champagne">Explore mosques<ArrowRight size={15} /></Link>
         </div>
         <div className="solid-card rounded-[26px] p-6">

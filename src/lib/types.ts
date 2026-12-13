@@ -23,7 +23,11 @@ export interface Mosque {
   latitude?: number;
   longitude?: number;
   googleMapsUrl?: string;
+  /** Private operational phone. Never exposed in the public directory. */
   phone?: string;
+  /** Explicitly public contact shown on the mosque page and directory. */
+  publicContactName?: string;
+  publicContactPhone?: string;
   verified: boolean;
   active: boolean;
   zimmedarId?: string;
@@ -128,6 +132,8 @@ export interface ZimmedarRequest {
   charpaiCount?: number;
   facilities?: string[];
   mosqueOfficialPhone?: string;
+  publicContactName?: string;
+  publicContactPhone?: string;
   googleMapsUrl?: string;
   latitude?: number;
   longitude?: number;

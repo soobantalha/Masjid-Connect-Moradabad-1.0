@@ -68,6 +68,8 @@ interface SheetsStatus {
   visitorWorkbookUrl?: string | null;
   masterSheets?: { title: string; label: string; url: string }[];
   visitorSheets?: { title: string; label: string; url: string }[];
+  missingMasterTabs?: string[];
+  missingVisitorTabs?: string[];
   destinationError?: string | null;
   registryEntries: string[];
   destinationConfigured?: boolean;
