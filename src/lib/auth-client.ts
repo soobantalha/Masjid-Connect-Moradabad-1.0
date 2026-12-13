@@ -3,9 +3,12 @@
 import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
+  isSignInWithEmailLink,
   sendEmailVerification,
   sendPasswordResetEmail,
+  sendSignInLinkToEmail,
   signInWithEmailAndPassword,
+  signInWithEmailLink,
   signInWithPopup,
   updateProfile,
   type User,
@@ -45,15 +48,49 @@ export async function resendEmailVerification(user: User) {
   await sendEmailVerification(user);
 }
 
+const ADMIN_EMAIL_LINK_KEY = "mcm-admin-email-link-v1";
+
 /**
- * Starts the new-device Super Admin email round-trip. Firebase sends the
- * verification message; the continue URL returns to the app after the
- * administrator opens it on the device being authorised.
+ * Starts the second Super Admin factor with a real Firebase email-link
+ * sign-in. Opening this single-use link proves control of the administrator
+ * mailbox; merely having a previously verified Firebase account does not.
  */
-export async function sendAdminDeviceVerification(user: User, challenge: string) {
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const url = `${origin}/admin/verify-device?challenge=${encodeURIComponent(challenge)}`;
-  await sendEmailVerification(user, { url, handleCodeInApp: false });
+export async function sendAdminEmailLink(email: string, challenge: string) {
+  if (typeof window === "undefined") throw new Error("Email verification must be started in the browser.");
+  const cleanEmail = email.trim();
+  const url = `${window.location.origin}/admin/verify-device?challenge=${encodeURIComponent(challenge)}`;
+  await sendSignInLinkToEmail(requireAuth(), cleanEmail, {
+    url,
+    handleCodeInApp: true,
+  });
+  window.localStorage.setItem(ADMIN_EMAIL_LINK_KEY, JSON.stringify({
+    email: cleanEmail,
+    challenge,
+    sentAt: new Date().toISOString(),
+  }));
+}
+
+export function isAdminEmailSignInLink(url: string) {
+  return Boolean(auth && isSignInWithEmailLink(auth, url));
+}
+
+export function pendingAdminEmailLink(challenge: string) {
+  if (typeof window === "undefined") return "";
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(ADMIN_EMAIL_LINK_KEY) ?? "{}") as {
+      email?: unknown;
+      challenge?: unknown;
+    };
+    return saved.challenge === challenge && typeof saved.email === "string" ? saved.email : "";
+  } catch {
+    return "";
+  }
+}
+
+export async function completeAdminEmailLink(email: string, url: string) {
+  const user = (await signInWithEmailLink(requireAuth(), email.trim(), url)).user;
+  if (typeof window !== "undefined") window.localStorage.removeItem(ADMIN_EMAIL_LINK_KEY);
+  return user;
 }
 
 

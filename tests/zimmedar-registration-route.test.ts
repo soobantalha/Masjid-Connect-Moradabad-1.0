@@ -85,7 +85,7 @@ describe("server-side Zimmedar registration and account status", () => {
   it("creates the request and pre-approval profile atomically", async () => {
     const response = await register(post("/api/zimmedar/registration", registration));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: true, existing: false, status: "pending", sheetsSynced: true });
+    expect(await response.json()).toEqual({ success: true, existing: false, status: "pending" });
     expect(mocks.transaction.set).toHaveBeenCalledWith(mocks.requestRef, expect.objectContaining({
       ownerUid: "owner-uid",
       fullName: "Test Zimmedar",

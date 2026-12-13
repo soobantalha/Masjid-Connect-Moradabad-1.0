@@ -1,23 +1,21 @@
 # Firestore + Google Sheets Bootstrap
 
-This guide initializes real configuration without inserting sample mosques, visitors, analytics, notifications, or revenue. Two ready-to-use source files are included:
+This guide initializes real configuration without inserting sample mosques, visitors, analytics, notifications, or revenue. The ready-to-use sources are:
 
-- `scripts/google-sheets-bootstrap.gs` — paste into Google Sheets → Extensions → Apps Script.
+- `google-apps-script/Code.gs` — the new single-workbook command centre, presentation sheets and professional dashboard.
 - `functions/scripts/bootstrap-firestore.ts` — run locally with Firebase Admin credentials.
+- `scripts/google-sheets-bootstrap.gs` — optional legacy per-master workbook registry bootstrap, only if that older architecture is still required.
 
-## A. Create the 11 Google Sheets workbooks
+## A. Create the new private workbook
 
-1. Create a blank Google Sheet named `MCM_GOOGLE_SHEETS_REGISTRY`.
-2. Open **Extensions → Apps Script**.
-3. Replace `Code.gs` with the complete contents of `scripts/google-sheets-bootstrap.gs`.
-4. Save and run `setupMasjidConnectSheets`.
-5. Review and approve the Google authorization prompt.
-6. The script creates or reuses 11 separate `MCM_*` workbooks. Each has a `Data` tab and the headers expected by Cloud Functions.
-7. Use **Masjid Connect → Show Firestore registry JSON** and copy the result into a local file named `sheets-registry.json` in the repository root. This file is Git-ignored.
+1. Create one blank Google Sheet for Masjid Connect operations.
+2. Open **Extensions → Apps Script**, replace `Code.gs` with `google-apps-script/Code.gs`, save, and run `setupMasjidConnectWorkbook()` once.
+3. Review and approve the authorization prompt.
+4. The script creates `DASHBOARD`, **Visitors & Users**, **Masjids**, **Manager Directory** and all canonical data tabs with professional formatting. It never requests a service-account key.
+5. Share the workbook with the service account's `client_email` as **Editor**.
+6. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_URL` to the workbook's full URL in Vercel and redeploy. For a separate visitor workbook, set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_URL`.
 
-The script stores spreadsheet IDs in Script Properties and the registry sheet so rerunning it reuses workbooks instead of creating duplicates. It only writes headers; Cloud Functions populate real data after synchronization.
-
-> The Apps Script step is optional. Cloud Functions can create the workbooks automatically during the first Super Admin sync. Do not run both methods concurrently; use the registry JSON to ensure Cloud Functions reuse the manually created workbooks.
+If you deliberately retain the legacy multi-workbook registry architecture, `scripts/google-sheets-bootstrap.gs` still creates the registered `MCM_*` workbooks and produces `sheets-registry.json`. Do not mix that setup with the new single-workbook instructions accidentally.
 
 ## B. Initialize Firestore
 
@@ -69,7 +67,7 @@ firebase deploy --only firestore:rules,firestore:indexes,functions
 1. Sign out/in as the bootstrap Super Admin to refresh custom claims.
 2. Open Super Admin → Settings and confirm the initialized values.
 3. Open Super Admin → Sheets and run **Synchronize now**.
-4. Confirm all 11 master workbooks are populated with headers/data.
+4. Confirm the new workbook opens to the premium dashboard and that the canonical tabs and presentation views contain live headers/data.
 5. Approve a real Zimmedar request; its per-mosque workbook is queued automatically.
 6. Publish real timings and verify the mosque workbook and update history.
 

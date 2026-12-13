@@ -18,6 +18,7 @@ import { ADMIN_PERMISSION_DEFINITIONS, adminRoleLabel, canAdmin, type AdminPermi
 import { daysSince, freshnessLabel, freshnessStatus } from "@/lib/monitoring";
 import { LocationAssistant } from "@/components/location-assistant";
 import { isValidCoordinates } from "@/lib/location";
+import { PremiumInsights } from "./admin-insights";
 
 export interface SectionProps {
   state: AdminState;
@@ -105,6 +106,8 @@ export function OverviewSection({ state, setTab }: SectionProps) {
         <div className="rounded-[18px] bg-emerald-950/[.035] p-3.5 dark:bg-white/[.035]"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Directory health</p><p className="mt-1 text-xs font-bold">{state.mosques.filter((mosque) => mosque.verified && mosque.active).length} verified & active</p></div>
       </div>
     </section>}
+    <PremiumInsights state={state} setTab={setTab} />
+
     <section className="mt-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
       <button onClick={() => setTab("mosques")} className="solid-card rounded-[22px] p-4 text-left transition hover:-translate-y-0.5">
         <span className="flex items-center justify-between"><MapPin size={16} className="text-champagne-dark dark:text-champagne" /><ChevronRight size={13} className="text-slate-300" /></span>

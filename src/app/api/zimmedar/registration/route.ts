@@ -128,15 +128,16 @@ export async function POST(request: Request) {
 
     // Automatic server-side mirror: submitting the website form must not
     // require a later manual "Synchronize now" action in the admin dashboard.
-    const [requestSaved, accountSaved] = await Promise.all([
+    await Promise.all([
       syncZimmedarRequestDirect(user.uid),
       syncZimmedarAccountDirect(user.uid),
     ]);
+    // Integration health is deliberately not exposed on the public
+    // registration response; it belongs only in authorised admin/manager views.
     return jsonResponse({
       success: true,
       existing: false,
       status: "pending",
-      sheetsSynced: requestSaved && accountSaved,
     });
   } catch (error) {
     if (error instanceof RegistrationError) {

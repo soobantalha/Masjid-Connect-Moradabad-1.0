@@ -1,8 +1,6 @@
 # Masjid Connect Moradabad
 
 **Connecting Mosques. Connecting Communities.**  
-A product of **Sooban Talha Technologies**.
-
 A **web-only**, mobile-responsive platform for verified mosque information, calculated and mosque-verified prayer timings, community events, announcements and responsible notifications. It includes the public visitor website/PWA, Mosque Manager portal, private Super Admin dashboard, shared Firebase backend, Firestore security rules, Cloud Functions and Google Sheets reporting. It is designed for Moradabad first and city-scoped expansion later.
 
 > **Scope:** there is no native/mobile application and no QR scanner, QR-code or QR-token system. No Firebase Storage or mosque media/document uploads are included.
@@ -11,7 +9,7 @@ A **web-only**, mobile-responsive platform for verified mosque information, calc
 
 The public experience now has separate **Landing** (`/`), **Prayer companion** (`/home`) and **Explorer** (`/explore`) pages. The old `/zimmedar/*` URLs redirect to the English `/manager/*` routes, and the former `/api/zimmedar/*` endpoints remain available through rewrites for compatibility.
 
-Visitor entry requires a name once (no password or full registration). Name and favourite-mosque changes are written directly to the restricted Google Sheets visitor worksheet, with a local browser copy for offline resilience; Firestore visitor profiles are not created. Set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` to place the private visitor sheet in its own workbook; otherwise it is the `Private Visitor Profiles` worksheet in the master workbook.
+Visitor entry requires a name once (no password or full registration). Name and favourite-mosque changes are written directly to the restricted Google Sheets visitor worksheet, with a local browser copy for offline resilience; Firestore visitor profiles are not created. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_URL` to the new private workbook and, optionally, `GOOGLE_SHEETS_VISITOR_SPREADSHEET_URL` for a separate visitor workbook. Legacy ID variables remain supported.
 
 ## Product surfaces
 
@@ -36,7 +34,7 @@ Next.js visitor / Mosque Manager / Super Admin
            (server only)     city/mosque
 ```
 
-- Firebase is the source of truth. Google Sheets is a synchronised reporting destination.
+- Visitor profiles, mosque directory reporting, manager reporting and operational dashboards use the restricted Google Sheets workbook directly; Firestore remains limited to authentication, roles, schedules and transactional records.
 - Public reads contain only public fields. Private Mosque Manager contact records are restricted.
 - Roles are server-issued custom claims. A frontend role field is never trusted.
 - V1.0 has no mobile app, QR system, Firebase Storage, or document/image uploads.

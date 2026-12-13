@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_PREFERENCES, type VisitorPreferences } from "./types";
+import { isLocale, RTL_LOCALES } from "./i18n";
 import {
   localProfileId,
   readLocalVisitorProfile,
@@ -36,8 +37,9 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
           ...parsed,
           // Older builds offered Hindi and Urdu. Migrate those saved choices
           // safely instead of leaving an unsupported locale in the UI.
-          locale: parsed.locale === "ar" ? "ar" : "en",
+          locale: isLocale(parsed.locale) ? parsed.locale : "en",
           theme: parsed.theme === "light" || parsed.theme === "dark" || parsed.theme === "system" ? parsed.theme : "system",
+          textScale: parsed.textScale === "large" ? "large" : "normal",
         };
       }
     } catch {
@@ -111,7 +113,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     if (!ready) return;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences));
     document.documentElement.lang = preferences.locale;
-    document.documentElement.dir = preferences.locale === "ar" ? "rtl" : "ltr";
+    document.documentElement.dir = RTL_LOCALES.includes(preferences.locale) ? "rtl" : "ltr";
+    document.documentElement.dataset.textScale = preferences.textScale;
     const dark = preferences.theme === "dark" || (preferences.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
     document.documentElement.classList.toggle("dark", dark);
   }, [preferences, ready]);

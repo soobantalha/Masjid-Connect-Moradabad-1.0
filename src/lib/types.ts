@@ -1,3 +1,5 @@
+import type { Locale } from "./i18n";
+
 export type PrayerName = "fajr" | "sunrise" | "dhuhr" | "asr" | "maghrib" | "isha";
 export type VerificationStatus = "pending" | "verified" | "rejected" | "suspended" | "revoked";
 export type ReliabilityStatus = "updated" | "pending" | "attention" | "inactive";
@@ -92,11 +94,18 @@ export interface VisitorProfile {
   name: string;
   preferredMosqueId?: string;
   preferredMosqueName?: string;
-  locale?: "en" | "ar";
+  locale?: Locale;
   consentToSheets?: boolean;
   source?: string;
   createdAt?: string;
   updatedAt?: string;
+  lastVisitAt?: string;
+  visitCount?: number;
+  mostOpenedTab?: string;
+  lastMosqueId?: string;
+  lastMosqueName?: string;
+  lastTab?: string;
+  tabSummary?: string;
 }
 
 export interface ZimmedarRequest {
@@ -144,8 +153,9 @@ export interface AuditEntry {
 }
 
 export interface VisitorPreferences {
-  locale: "en" | "ar";
+  locale: Locale;
   theme: "light" | "dark" | "system";
+  textScale: "normal" | "large";
   favouriteMosqueId?: string;
   optionalName?: string;
   notifications: {
@@ -159,14 +169,15 @@ export interface VisitorPreferences {
 export const DEFAULT_PREFERENCES: VisitorPreferences = {
   locale: "en",
   theme: "system",
+  textScale: "normal",
   notifications: { prayerChanges: true, events: true, announcements: true, emergency: true },
 };
 
-export const PRAYER_LABELS: Record<PrayerName, { en: string; ar: string; arabic: string }> = {
-  fajr: { en: "Fajr", ar: "الفجر", arabic: "الفجر" },
-  sunrise: { en: "Sunrise", ar: "الشروق", arabic: "الشروق" },
-  dhuhr: { en: "Dhuhr", ar: "الظهر", arabic: "الظهر" },
-  asr: { en: "Asr", ar: "العصر", arabic: "العصر" },
-  maghrib: { en: "Maghrib", ar: "المغرب", arabic: "المغرب" },
-  isha: { en: "Isha", ar: "العشاء", arabic: "العشاء" },
+export const PRAYER_LABELS: Record<PrayerName, { en: string; ur: string; ar: string; arabic: string }> = {
+  fajr: { en: "Fajr", ur: "فجر", ar: "الفجر", arabic: "الفجر" },
+  sunrise: { en: "Sunrise", ur: "طلوعِ آفتاب", ar: "الشروق", arabic: "الشروق" },
+  dhuhr: { en: "Dhuhr", ur: "ظہر", ar: "الظهر", arabic: "الظهر" },
+  asr: { en: "Asr", ur: "عصر", ar: "العصر", arabic: "العصر" },
+  maghrib: { en: "Maghrib", ur: "مغرب", ar: "المغرب", arabic: "المغرب" },
+  isha: { en: "Isha", ur: "عشاء", ar: "العشاء", arabic: "العشاء" },
 };

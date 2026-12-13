@@ -21,15 +21,12 @@ import {
 import { useEffect, useState } from "react";
 import { Logo } from "./logo";
 import { usePreferences } from "@/lib/preferences";
-import { t, type Locale } from "@/lib/i18n";
+import { LANGUAGE_OPTIONS, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { openCommandPalette } from "./command-palette";
 import { MANAGER_IDENTITY_EVENT, readManagerIdentity, type ManagerIdentity } from "@/lib/manager-identity";
 
-const languages: { id: Locale; label: string; native: string }[] = [
-  { id: "en", label: "English", native: "English" },
-  { id: "ar", label: "العربية", native: "Arabic · RTL" },
-];
+const languages = LANGUAGE_OPTIONS;
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -123,6 +120,7 @@ export function SiteHeader() {
               )}
             </div>
 
+            <button className="icon-button hidden sm:inline-flex" onClick={() => updatePreferences({ textScale: preferences.textScale === "large" ? "normal" : "large" })} aria-label={preferences.textScale === "large" ? "Use standard text size" : "Use larger text"} title={preferences.textScale === "large" ? "Standard text" : "Larger text"}><span className="text-[15px] font-bold">A{preferences.textScale === "large" ? "−" : "+"}</span></button>
             <button className="icon-button hidden sm:inline-flex" onClick={toggleTheme} aria-label={t(locale, "theme")}>
               {preferences.theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
             </button>

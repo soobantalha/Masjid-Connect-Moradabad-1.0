@@ -8,8 +8,9 @@ Google Sheets is the operational record for website entries. Firestore is limite
 2. Use the existing Firebase service account or a dedicated least-privilege service account.
 3. Store the complete JSON key in server-only `GOOGLE_SERVICE_ACCOUNT_JSON` or `FIREBASE_SERVICE_ACCOUNT_JSON` in Vercel. Never expose it through `NEXT_PUBLIC_` or commit it.
 4. Create a destination Google Sheet and share it with the service account's `client_email` as **Editor**.
-5. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` to that workbook's ID or full `https://docs.google.com/spreadsheets/d/...` URL in Vercel and redeploy. Do **not** use a `script.google.com/macros/.../exec` Apps Script web-app address; the server integration requires an actual spreadsheet destination and rejects that configuration explicitly.
-6. Optional: create a second workbook for private visitor reporting, share it with the same service-account email as **Editor**, and set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID` (or the alias `GOOGLE_SHEETS_USERS_SPREADSHEET_ID`). Visitor profiles then go to this separate private user workbook instead of the operational master workbook. Without it, the master workbook's `Private Visitor Profiles` worksheet keeps them separate from `Visitor Analytics`.
+5. In the new workbook, open **Extensions → Apps Script**, replace `Code.gs` with the complete contents of `google-apps-script/Code.gs`, save, and run `setupMasjidConnectWorkbook()` once. Review and approve the authorization prompt. The script creates the premium `DASHBOARD`, the professionally formatted **Visitors & Users**, **Masjids** and **Manager Directory** views, and all canonical data worksheets. It does not ask for or store a service-account key.
+6. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_URL` to the new workbook's full `https://docs.google.com/spreadsheets/d/...` URL in Vercel and redeploy. The older `GOOGLE_SHEETS_MASTER_SPREADSHEET_ID` remains supported, but the URL variable takes precedence. Do **not** use a `script.google.com/macros/.../exec` Apps Script web-app address; the server integration requires an actual spreadsheet destination and rejects that configuration explicitly.
+7. Optional: create a second private workbook for visitor reporting, repeat the Apps Script setup there, share it with the same service-account email as **Editor**, and set `GOOGLE_SHEETS_VISITOR_SPREADSHEET_URL`. Visitor profiles then go to this separate private user workbook instead of the operational master workbook. Without it, the master workbook's `VISITOR_PROFILES` worksheet holds them separately from aggregate `VISITORS` analytics.
 7. Alternatively, keep using the private `integration_settings/google_sheets` per-master registry created by the Firestore bootstrap. The sync uses each registered workbook's `Data` tab and falls back to the master workbook for datasets that are not registered.
 
 The Super Admin → Google Sheets panel calls `GET /api/admin/sheets/status` and shows whether credentials and a destination are configured, the service-account email (not the private key), and the latest sync status.
@@ -20,7 +21,9 @@ Visitor names/favourites, manager applications and account status, team invitati
 
 The full reconciliation writes every supported dataset through `/api/admin/sheets/sync`. It verifies the HttpOnly admin session and current admin identity, acquires the `integration_settings/sync_lock` lease, and reports real per-dataset results. Use it after initial setup, to repair a failed automatic mirror, or to backfill historical records.
 
-The master workbook receives a formatted **DASHBOARD** as its first worksheet. It contains network totals and clickable links to every dataset and mosque worksheet. Tables use emerald headers, champagne accents, frozen header rows, filters, wrapped cells, human-readable column labels, sensible column widths and coloured tabs. Mosque, manager, verification and visitor rows also include safe clickable public-page, map and email actions. A separate visitor workbook receives its own private dashboard, and the master dashboard links to it.
+The Apps Script command centre is the presentation source of truth. Its **DASHBOARD** contains live KPI cards, native column and doughnut charts, visitor intelligence, favourite-mosque and most-opened-section reports, recent visitors, manager contact/verification coverage and clickable worksheet navigation. The server detects the `MC_APPS_SCRIPT_DASHBOARD_V2` marker and never overwrites this premium layout during a sync. If Apps Script has not been run, the server still creates a basic fallback dashboard.
+
+**Visitors & Users**, **Masjids** and **Manager Directory** are live formula views of `VISITOR_PROFILES`, `MASTER_MASJID` and `MANAGER_USERS`; they do not duplicate records. Canonical tables use emerald headers, champagne accents, frozen header rows, filters, wrapped cells, readable labels, sensible widths and coloured tabs. Visitor names, favourites, visit timestamps, visit counts and most-opened tabs are recorded without exposing them publicly. Mosque, manager, verification and visitor rows include safe clickable public-page, map and email actions. A separate visitor workbook receives its own private dashboard, and the master dashboard links to it.
 
 The sync writes to:
 
@@ -61,10 +64,10 @@ Without a mapping, the master workbook receives prefixed profile, timing, Jamaat
 ## Manual verification
 
 1. Confirm the Sheets API is enabled and the workbook is shared with the service-account email.
-2. Set the master workbook ID in Vercel and redeploy.
+2. Set `GOOGLE_SHEETS_MASTER_SPREADSHEET_URL` to the new workbook URL in Vercel and redeploy.
 3. Open Super Admin → Google Sheets and check that credential and destination statuses are both positive.
 4. Run **Full reconciliation** once to initialise or repair the workbook.
-5. Confirm the first `DASHBOARD` worksheet opens, its navigation links work, and each master tab has a coloured frozen header, filter controls, readable headers, real Firestore rows and working public-page/map/email links.
+5. Confirm the first `DASHBOARD` worksheet opens with charts, KPI cards and working navigation links. Confirm **Visitors & Users**, **Masjids** and **Manager Directory** show live formula results, and each canonical tab has a coloured frozen header, filter controls and working public-page/map/email links.
 6. Enter the compulsory visitor name (with an optional favourite mosque) and confirm it appears directly in `VISITOR_PROFILES`, separate from aggregate `VISITORS` analytics. No Firestore visitor document is created. If the separate visitor workbook variable is configured, confirm the row appears there instead and the master dashboard links to it.
 7. Confirm mosque-specific tabs/workbooks have their own navigation dashboards.
 6. Publish a mosque profile change, announcement, event and prayer-time update. Confirm each entry appears in its worksheet immediately, without pressing **Full reconciliation**.

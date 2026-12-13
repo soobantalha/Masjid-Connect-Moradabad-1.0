@@ -33,22 +33,24 @@ export async function POST(request: Request) {
     });
     return jsonResponse({
       success: true,
-      sheetsSynced: true,
+      saved: true,
       profile: {
         id: body.data.id,
         name: body.data.name,
         preferredMosqueId: body.data.preferredMosqueId ?? null,
         preferredMosqueName: body.data.preferredMosqueName ?? null,
       },
-      destination: { tab: result.tab, row: result.row },
     });
   } catch (error) {
     const status = error instanceof SheetsSyncError ? error.status : 500;
-    const message = error instanceof Error
-      ? error.message
-      : "The visitor Google Sheet could not be reached.";
-    console.error("Direct visitor Sheet write failed", message);
-    return jsonResponse({ success: false, sheetsSynced: false, error: message }, { status });
+    // Keep infrastructure details in server logs. Visitor-facing responses
+    // never reveal workbook names, integration state or service credentials.
+    console.error("Direct visitor profile write failed", error instanceof Error ? error.message : "unknown error");
+    return jsonResponse({
+      success: false,
+      saved: false,
+      error: "We could not save your preferences online right now. They remain safe on this device.",
+    }, { status });
   }
 }
 
@@ -61,13 +63,13 @@ export async function DELETE(request: Request) {
   if (!body.success) return body.response;
   try {
     const removed = await deleteVisitorProfileFromSheets(body.data.id);
-    return jsonResponse({ success: true, sheetsSynced: true, removed });
+    return jsonResponse({ success: true, saved: true, removed });
   } catch (error) {
     const status = error instanceof SheetsSyncError ? error.status : 500;
     return jsonResponse({
       success: false,
-      sheetsSynced: false,
-      error: error instanceof Error ? error.message : "The visitor Sheet row could not be removed.",
+      saved: false,
+      error: "Your online record could not be removed right now. Please try again later.",
     }, { status });
   }
 }

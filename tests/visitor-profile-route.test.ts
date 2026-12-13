@@ -40,7 +40,7 @@ describe("Sheets-only visitor profile route", () => {
       locale: "en",
     }));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true });
+    expect(await response.json()).toMatchObject({ success: true, saved: true });
     expect(mocks.writeVisitorProfileDirect).toHaveBeenCalledWith(expect.objectContaining({
       id: "123e4567-e89b-12d3-a456-426614174000",
       name: "Ahmed Khan",
@@ -66,7 +66,7 @@ describe("Sheets-only visitor profile route", () => {
   it("removes the visitor sheet row without any Firestore operation", async () => {
     const response = await DELETE(post({ id: "123e4567-e89b-12d3-a456-426614174000" }, "DELETE"));
     expect(response.status).toBe(200);
-    expect(await response.json()).toMatchObject({ success: true, sheetsSynced: true, removed: true });
+    expect(await response.json()).toMatchObject({ success: true, saved: true, removed: true });
     expect(mocks.deleteVisitorProfileFromSheets).toHaveBeenCalledWith("123e4567-e89b-12d3-a456-426614174000");
   });
 
@@ -78,6 +78,8 @@ describe("Sheets-only visitor profile route", () => {
       locale: "en",
     }));
     expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ success: false, sheetsSynced: false });
+    const result = await response.json();
+    expect(result).toMatchObject({ success: false, saved: false });
+    expect(JSON.stringify(result)).not.toMatch(/Google|Sheets|spreadsheet|service account/i);
   });
 });

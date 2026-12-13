@@ -40,7 +40,7 @@ export function VisitorWelcome() {
   useEffect(() => {
     if (!ready || isPrivateWorkspace(pathname)) return;
     // Keep the confirmation visible while the local profile is being saved
-    // and the Sheets result is resolved; the profile effect also reacts to
+    // and the server result is resolved; the profile effect also reacts to
     // the name/preferences update and must not close this dialog mid-save.
     if (busy || savedMessage) return;
     if (readManagerIdentity()) {
@@ -112,13 +112,14 @@ export function VisitorWelcome() {
         lastSyncedAt: new Date().toISOString(),
       };
       writeLocalVisitorProfile(synced);
-      setSavedMessage(result.sheetsSynced
-        ? "Your name and favourite mosque are saved in the restricted Google Sheet."
-        : "Your name is saved on this device. The Google Sheet sync will retry when the connection is available.");
-    } catch (cause) {
+      setSavedMessage("Your preferences are saved. Welcome to Masjid Connect.");
+      window.dispatchEvent(new Event("mcm:visitor-profile-saved"));
+    } catch {
+      // The visitor journey must never expose infrastructure errors. The
+      // preferences provider retries the save quietly in the background.
       writeLocalVisitorProfile({ ...local, serverSynced: false, syncPending: true });
-      setSavedMessage("Your name is saved on this device. The Google Sheet could not be reached right now; you can retry from Settings.");
-      setError(cause instanceof Error ? cause.message : "Google Sheets sync failed.");
+      setSavedMessage("Your preferences are saved on this device. You can start exploring now.");
+      setError("");
     } finally {
       setBusy(false);
     }
@@ -152,7 +153,7 @@ export function VisitorWelcome() {
         </div> : <form onSubmit={save}>
           <label><span className="label">Your name *</span><input value={name} onChange={(event) => { setName(event.target.value); setError(""); }} className="field" minLength={2} maxLength={80} autoComplete="name" placeholder="e.g. Ahmed Khan" required autoFocus /></label>
           <label className="mt-5 block"><span className="label">Favourite mosque <span className="font-normal text-slate-400">(optional)</span></span><span className="relative block"><MapPin className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} /><select value={mosqueId} onChange={(event) => setMosqueId(event.target.value)} className="field !pl-12"><option value="">Choose a verified mosque</option>{mosques.map((mosque) => <option key={mosque.id} value={mosque.id}>{mosque.name} · {mosque.locality}</option>)}</select></span></label>
-          <div className="mt-5 flex items-start gap-3 rounded-[18px] bg-emerald-950/[.035] p-4 dark:bg-white/[.04]"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-emerald-700 dark:text-champagne" /><p className="text-[13px] leading-6 text-slate-500">Your name and favourite mosque go to our restricted Google Sheet for visitor reporting. They are never published. We do not collect your email, phone number or precise location.</p></div>
+          <div className="mt-5 flex items-start gap-3 rounded-[18px] bg-emerald-950/[.035] p-4 dark:bg-white/[.04]"><ShieldCheck size={18} className="mt-0.5 shrink-0 text-emerald-700 dark:text-champagne" /><p className="text-[13px] leading-6 text-slate-500">We use your name and favourite mosque to personalise your visit and understand which services are useful. They are never shown publicly. Read our <a href="/privacy" className="font-semibold underline underline-offset-2">Privacy Policy</a> for full details.</p></div>
           {error && <p className="mt-4 rounded-[14px] bg-rose-50 p-3.5 text-[13px] leading-6 text-rose-700">{error}</p>}
           <button disabled={busy} className="primary-button mt-6 w-full">{busy ? <LoaderCircle size={18} className="animate-spin" /> : <Check size={18} />}Save & continue<ArrowRight size={18} /></button>
           <p className="mt-4 text-center text-[12px] leading-5 text-slate-400">You can change your name or favourite mosque later in Settings.</p>

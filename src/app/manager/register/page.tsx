@@ -57,7 +57,6 @@ export default function ZimmedarRegistration() {
   const [draftSaved, setDraftSaved] = useState(false);
   const [checking, setChecking] = useState(isFirebaseConfigured);
   const [existingRequest, setExistingRequest] = useState(false);
-  const [sheetsSaved, setSheetsSaved] = useState<boolean | null>(null);
 
   useEffect(() => {
     try {
@@ -153,7 +152,6 @@ export default function ZimmedarRegistration() {
       throw new Error(`A verification request already exists with status “${String(result.status)}”. Sign in to view its status.`);
     }
     localStorage.removeItem("mcm-zimmedar-registration-draft");
-    setSheetsSaved(result.sheetsSynced === true);
     setExistingRequest(true);
     setStep("submitted");
   }
@@ -266,7 +264,6 @@ export default function ZimmedarRegistration() {
         </form>}
         {step === "verify-email" && <div><button type="button" onClick={() => setStep("details")} className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500"><ArrowLeft size={14} />Edit details</button><div className="mt-7 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><Mail size={20} /></div><p className="eyebrow mt-6">Verify your account</p><h2 className="mt-2 font-display text-[25px] font-bold">Check your email inbox</h2><p className="mt-3 text-sm leading-7 text-slate-500">We sent a verification link to <strong>{user?.email ?? form.email}</strong>. Open that link, return here, and confirm. Your mosque request will only be submitted after email verification.</p>{error && <ErrorMessage message={error} />}<div className="mt-7 flex flex-col gap-3 sm:flex-row"><button onClick={checkEmailAndSubmit} disabled={busy} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}I’ve verified my email</button><button onClick={resendVerification} disabled={busy} className="secondary-button">Resend email</button></div><p className="mt-5 text-[11px] leading-5 text-slate-400">No SMS or paid verification is used. If the email does not arrive, check spam or try another email account.</p></div>}
         {step === "submitted" && <div className="py-6 text-center"><div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-400/10 dark:text-emerald-200"><CheckCircle2 size={31} /></div><p className="eyebrow mt-7">Request received</p><h2 className="mt-2 font-display text-3xl font-bold">Your request is pending review.</h2><p className="mx-auto mt-4 max-w-md text-sm leading-7 text-slate-500">Your email is verified. The admin team will independently contact the mosque committee before making a decision. Email verification alone does not prove mosque authority.</p><div className="mx-auto mt-7 max-w-md rounded-2xl border bg-emerald-950/[.025] p-5 text-left dark:bg-white/[.025]"><div className="flex gap-3"><Clock3 size={17} className="mt-0.5 shrink-0 text-champagne-dark" /><div><p className="text-sm font-bold">What happens next?</p><p className="mt-1 text-xs leading-5 text-slate-500">We verify your role with the mosque committee. If approved, your account receives a unique Mosque ID and restricted access. If more evidence is needed, the request appears in your account status and review conversation when you sign in.</p></div></div></div>
-          {sheetsSaved !== null && <div className={cn("mx-auto mt-3 flex max-w-md items-start gap-2.5 rounded-2xl border p-4 text-left text-xs leading-5", sheetsSaved ? "border-emerald-600/20 bg-emerald-50 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100" : "border-amber-500/20 bg-amber-50 text-amber-950 dark:bg-amber-400/10 dark:text-amber-100")}>{sheetsSaved ? <CheckCircle2 size={16} className="mt-0.5 shrink-0" /> : <CircleAlert size={16} className="mt-0.5 shrink-0" />}<span>{sheetsSaved ? "Your verification request was saved automatically to the secure Google Sheet." : "Your request is saved, but the automatic Google Sheets mirror could not be confirmed. The Super Admin can check the Sheets connection."}</span></div>}
           <Link href="/manager/login" className="primary-button mt-8">Sign in to view status<ArrowRight size={16} /></Link></div>}
       </section>
     </main>

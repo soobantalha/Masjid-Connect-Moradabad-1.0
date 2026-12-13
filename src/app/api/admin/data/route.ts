@@ -41,10 +41,11 @@ export async function GET() {
 
     const canReadMosques = can("manage_mosques") || can("verify_mosques") || can("manage_content") || can("manage_prayers") || can("view_reports");
     const canReadContent = can("manage_content") || can("view_reports");
-    const [mosques, prayerTimes, requests, mosqueEvents, globalEvents, announcements, notifications, audit, visitorProfiles] = await Promise.all([
+    const [mosques, prayerTimes, requests, managers, mosqueEvents, globalEvents, announcements, notifications, audit, visitorProfiles] = await Promise.all([
       canReadMosques ? read("mosques", 1000) : empty,
       canReadMosques ? read("prayer_times", 5000) : empty,
       can("verify_mosques") ? read("zimmedar_requests", 500) : empty,
+      actor.isSuperAdmin ? read("users", 5000) : empty,
       canReadContent
         ? readMosqueEventsFromSheets({ includeAll: true }).then((rows) => ({ rows: rows as unknown as Row[], error: null }))
         : empty,
@@ -54,7 +55,7 @@ export async function GET() {
         : empty,
       can("manage_notifications") || can("view_reports") ? read("notification_logs", 300) : empty,
       actor.isSuperAdmin ? read("audit_logs", 500) : empty,
-      can("view_reports")
+      actor.isSuperAdmin
         ? readVisitorProfilesFromSheets(1000).then((rows) => ({ rows: rows as unknown as Row[], error: null }))
         : empty,
     ]);
@@ -92,6 +93,7 @@ export async function GET() {
         ["mosques", mosques.error],
         ["prayerTimes", prayerTimes.error],
         ["requests", requests.error],
+        ["managers", managers.error],
         ["mosqueEvents", mosqueEvents.error],
         ["globalEvents", globalEvents.error],
         ["announcements", announcements.error],
@@ -114,6 +116,9 @@ export async function GET() {
       mosques: mosques.rows.sort((a, b) => String(a.name ?? "").localeCompare(String(b.name ?? ""))),
       prayerSchedules,
       requests: newest(requests.rows, "createdAt"),
+      managers: managers.rows
+        .filter((row) => row.role === "zimmedar")
+        .sort((a, b) => String(a.displayName ?? "").localeCompare(String(b.displayName ?? ""))),
       mosqueEvents: newest(mosqueEvents.rows, "date"),
       globalEvents: newest(globalEvents.rows, "date"),
       announcements: newest(announcements.rows, "publishedAt"),

@@ -14,7 +14,7 @@ const actions = [
   { title: "Browse mosque directory", subtitle: "Filter by locality or distance", href: "/mosques", icon: MapPin },
   { title: "Community events", subtitle: "Mosque programmes and city events", href: "/events", icon: CalendarDays },
   { title: "Ramzan & Eid", subtitle: "Coming-soon features and the Eid namaz guide", href: "/ramzan", icon: Moon },
-  { title: "Contact & support", subtitle: "Email Sooban Talha Technologies", href: "/contact", icon: ShieldCheck },
+  { title: "Contact & support", subtitle: "Email the Masjid Connect team", href: "/contact", icon: ShieldCheck },
   { title: "Visitor settings", subtitle: "Name, favourite mosque, language and privacy", href: "/settings", icon: Settings },
   { title: "Request Mosque Manager access", subtitle: "Verified access for mosque committees", href: "/manager/register", icon: ShieldCheck },
 ];

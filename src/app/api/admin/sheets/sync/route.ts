@@ -1,4 +1,4 @@
-import { AccessError, requireAdminAccess } from "@/lib/privileged-auth";
+import { AccessError, requireSuperAdminAccess } from "@/lib/privileged-auth";
 import { isTrustedMutation, jsonResponse, serverErrorMessage } from "@/lib/http";
 import { SheetsSyncError, syncGoogleSheets } from "@/lib/google-sheets";
 
@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     return jsonResponse({ error: "Cross-origin synchronization requests are not allowed." }, { status: 403 });
   }
   try {
-    const actor = await requireAdminAccess("manage_sheets");
+    const actor = await requireSuperAdminAccess();
     const result = await syncGoogleSheets(actor.uid, actor);
     return jsonResponse(result, { status: result.success ? 200 : 502 });
   } catch (error) {

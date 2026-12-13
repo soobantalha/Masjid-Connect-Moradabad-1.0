@@ -25,10 +25,10 @@ export function MobileDock() {
 
   return (
     <nav
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,env(safe-area-inset-bottom))] md:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-40 w-full overflow-hidden px-3 pb-[max(10px,env(safe-area-inset-bottom))] md:hidden"
       aria-label="Mobile navigation"
     >
-      <div className="pointer-events-auto mx-auto flex max-w-[430px] items-stretch justify-between rounded-[26px] border border-white/70 bg-white/80 p-1.5 shadow-[0_14px_44px_rgba(6,45,34,.17)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10 dark:bg-[#0b241c]/85">
+      <div className="pointer-events-auto mx-auto flex w-full min-w-0 max-w-[430px] items-stretch justify-between rounded-[26px] border border-white/70 bg-white/80 p-1.5 shadow-[0_14px_44px_rgba(6,45,34,.17)] backdrop-blur-2xl backdrop-saturate-150 dark:border-white/10 dark:bg-[#0b241c]/85">
         {items.map(({ href, label, icon: Icon }) => {
           const active = href === "/explore"
             ? pathname === "/explore"
@@ -39,7 +39,7 @@ export function MobileDock() {
               href={href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "relative flex min-h-[58px] min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-[20px] px-1 text-[11px] font-medium text-slate-400 transition active:scale-[.96] dark:text-slate-500",
+                "relative flex min-h-[58px] min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 rounded-[20px] px-0.5 text-[10px] font-medium text-slate-400 transition active:scale-[.96] min-[380px]:text-[11px] dark:text-slate-500",
                 active && "text-emerald-900 dark:text-champagne",
               )}
             >

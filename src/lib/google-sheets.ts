@@ -31,10 +31,20 @@ export const MASTER_SHEETS = [
 
 type MasterName = (typeof MASTER_SHEETS)[number];
 type Db = FirebaseFirestore.Firestore;
-type SheetValue = string | number | boolean | { formula: string };
+type SheetValue = string | number | boolean;
+const TRUSTED_FORMULA = Symbol("MasjidConnectTrustedFormula");
+type TrustedFormula = { readonly [TRUSTED_FORMULA]: true; readonly formula: string };
+type SheetCell = SheetValue | TrustedFormula;
 
-function formulaCell(formula: string): { formula: string } {
-  return { formula };
+/**
+ * Google Sheets accepts formulas through USER_ENTERED as strings. Sending a
+ * `{ formula: ... }` object makes the API reject the whole row with
+ * “Invalid values[...]: struct_value”. Trusted formulas therefore use a
+ * server-only symbol wrapper and are flattened to scalar strings at the final
+ * request boundary. JSON/user input cannot forge that symbol.
+ */
+function formulaCell(formula: string): TrustedFormula {
+  return { [TRUSTED_FORMULA]: true, formula };
 }
 
 function hyperlinkCell(url: string, label: string) {
@@ -47,8 +57,12 @@ function publicMosqueUrl(id: string) {
   return new URL(`/mosques/${encodeURIComponent(id)}`, siteUrl).toString();
 }
 
-function spreadsheetCell(value: SheetValue) {
-  if (typeof value === "object" && value !== null && "formula" in value) return value.formula;
+export function spreadsheetCell(value: unknown): SheetValue {
+  // Only formulaCell() can create this symbol. Any visitor/manager string that
+  // looks like a formula is neutralised by cell() instead of being executed.
+  if (typeof value === "object" && value !== null && TRUSTED_FORMULA in value) {
+    return (value as TrustedFormula).formula;
+  }
   return cell(value);
 }
 
@@ -109,7 +123,11 @@ function sheetDisplayName(title: string) {
     MANAGER_USERS: "Mosque Manager Accounts",
     ZIMMEDAR_USERS: "Mosque Manager Accounts",
     VISITORS: "Visitor Analytics",
-    VISITOR_PROFILES: "Private Visitor Profiles",
+    VISITOR_PROFILES: "Visitor Directory",
+    VISITOR_ACTIVITY: "Visitor Activity",
+    "Visitors & Users": "Visitors & Users",
+    Masjids: "Masjids",
+    "Manager Directory": "Manager Directory",
     ANNOUNCEMENTS: "Community Announcements",
     MANAGER_EVENTS: "Mosque Events",
     MANAGER_ACTIVITY: "Manager Activity Log",
@@ -435,7 +453,7 @@ async function writeTable(
   spreadsheetId: string,
   title: string,
   headers: string[],
-  rows: SheetValue[][],
+  rows: SheetCell[][],
 ) {
   const displayHeaders = headers.map(humanizeHeader);
   const sheetId = await ensureTab(sheets, spreadsheetId, title, displayHeaders, rows.length);
@@ -457,7 +475,7 @@ async function writeTable(
 
 const MOSQUE_DIRECTORY_HEADERS = ["id", "name", "address", "locality", "city", "state", "postalCode", "phone", "latitude", "longitude", "googleMapsUrl", "verified", "active", "zimmedarId", "imamName", "mutawalliName", "maktabAvailable", "maktabDetails", "janazahAvailable", "charpaiAvailable", "charpaiCount", "facilities", "updatedAt", "publicPage", "mapLink"];
 
-function mosqueDirectoryRow(mosqueId: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+function mosqueDirectoryRow(mosqueId: string, data: FirebaseFirestore.DocumentData): SheetCell[] {
   const lat = typeof data.latitude === "number" ? data.latitude : null;
   const lng = typeof data.longitude === "number" ? data.longitude : null;
   return MOSQUE_DIRECTORY_HEADERS.map((key) => {
@@ -473,7 +491,7 @@ function mosqueDirectoryRow(mosqueId: string, data: FirebaseFirestore.DocumentDa
   });
 }
 
-async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]; rows: SheetValue[][] }> {
+async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]; rows: SheetCell[][] }> {
   switch (name) {
     case "MASTER_MASJID": {
       const docs = (await db.collection("mosques").limit(5000).get()).docs
@@ -517,6 +535,13 @@ async function masterData(db: Db, name: MasterName): Promise<{ headers: string[]
         source: profile.source,
         createdAt: profile.createdAt,
         updatedAt: profile.updatedAt,
+        lastVisitAt: profile.lastVisitAt,
+        visitCount: profile.visitCount,
+        mostOpenedTab: profile.mostOpenedTab,
+        lastMosqueId: profile.lastMosqueId,
+        lastMosqueName: profile.lastMosqueName,
+        lastTab: profile.lastTab,
+        tabSummary: profile.tabSummary,
       }));
       return { headers, rows };
     }
@@ -826,6 +851,21 @@ interface DashboardLink {
   href?: string;
 }
 
+async function hasManagedAppsScriptDashboard(sheets: SheetsClient, spreadsheetId: string) {
+  try {
+    const response = await withRetry(() => sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: `${quoteTab("DASHBOARD")}!A1:A90`,
+      majorDimension: "COLUMNS",
+    }));
+    return (response.data.values?.[0] ?? []).some((value) =>
+      String(value).startsWith("MC_APPS_SCRIPT_DASHBOARD_V"),
+    );
+  } catch {
+    return false;
+  }
+}
+
 async function writeWorkbookDashboard(
   sheets: SheetsClient,
   spreadsheetId: string,
@@ -834,6 +874,10 @@ async function writeWorkbookDashboard(
   links: DashboardLink[],
   metrics: { label: string; value: string | number }[],
 ) {
+  // The optional Apps Script command centre is the source of truth for the
+  // workbook's presentation. Server writes must never overwrite it with a
+  // basic fallback dashboard.
+  if (await hasManagedAppsScriptDashboard(sheets, spreadsheetId)) return;
   const dashboardTitle = "DASHBOARD";
   const dashboardId = await ensureTab(sheets, spreadsheetId, dashboardTitle, [], Math.max(links.length + metrics.length + 12, 40));
   const values: (string | number)[][] = [
@@ -851,7 +895,7 @@ async function writeWorkbookDashboard(
     ["NETWORK SNAPSHOT"],
     ...metrics.map((metric) => [metric.label, metric.value]),
     [],
-    ["Generated from live Firestore records. Use the links above to open each worksheet."],
+    ["Generated from the private operational Google Sheets workbook. Use the links above to open each worksheet."],
   ];
   await withRetry(() => sheets.spreadsheets.values.clear({
     spreadsheetId,
@@ -981,10 +1025,16 @@ async function workbookLinks(sheets: SheetsClient, spreadsheetId: string, titles
       description: title.startsWith("M_")
         ? "Mosque profile, published prayer schedules, events and announcements"
         : title === "VISITOR_PROFILES"
-          ? "Compulsory visitor name and favourite mosque · Sheets-only"
-          : title === "MANAGER_USERS"
+          ? "Visitor name, favourite mosque, visit time and most-opened tab"
+          : title === "Visitors & Users"
+            ? "Presentation view · live visitor register with favourites and engagement"
+            : title === "Masjids"
+              ? "Presentation view · complete mosque, imam, manager and facility records"
+              : title === "Manager Directory"
+                ? "Presentation view · manager identity, contact, verification and assignment"
+                : title === "MANAGER_USERS"
             ? "Mosque Manager accounts, verification status and assignments"
-            : "Live Firestore dataset — formatted table with frozen header",
+            : "Live operational dataset — formatted table with frozen header",
     }];
   });
 }
@@ -1065,6 +1115,13 @@ export async function syncVisitorProfilesToSheets(): Promise<boolean> {
       source: profile.source,
       createdAt: profile.createdAt,
       updatedAt: profile.updatedAt,
+      lastVisitAt: profile.lastVisitAt,
+      visitCount: profile.visitCount,
+      mostOpenedTab: profile.mostOpenedTab,
+      lastMosqueId: profile.lastMosqueId,
+      lastMosqueName: profile.lastMosqueName,
+      lastTab: profile.lastTab,
+      tabSummary: profile.tabSummary,
     }));
     await writeTable(sheets, target.spreadsheetId, target.tab, headers, rows);
     if (target.separate) {
@@ -1091,6 +1148,13 @@ type DirectVisitorProfile = {
   source?: string;
   createdAt?: string;
   updatedAt?: string;
+  lastVisitAt?: string;
+  visitCount?: number;
+  mostOpenedTab?: string;
+  lastMosqueId?: string;
+  lastMosqueName?: string;
+  lastTab?: string;
+  tabSummary?: string;
 };
 
 function directVisitorTarget() {
@@ -1102,10 +1166,14 @@ function directVisitorTarget() {
 }
 
 function visitorSheetHeaders() {
-  return ["id", "name", "preferredMosqueId", "preferredMosqueName", "locale", "source", "createdAt", "updatedAt", "preferredMosqueLink"];
+  return [
+    "id", "name", "preferredMosqueId", "preferredMosqueName", "locale", "source",
+    "createdAt", "updatedAt", "preferredMosqueLink", "lastVisitAt", "visitCount",
+    "mostOpenedTab", "lastMosqueId", "lastMosqueName", "lastTab", "tabSummary",
+  ];
 }
 
-function visitorSheetRow(profile: DirectVisitorProfile): SheetValue[] {
+export function visitorSheetRow(profile: DirectVisitorProfile): SheetCell[] {
   const now = new Date().toISOString();
   return [
     profile.id,
@@ -1119,7 +1187,32 @@ function visitorSheetRow(profile: DirectVisitorProfile): SheetValue[] {
     profile.preferredMosqueId
       ? hyperlinkCell(publicMosqueUrl(profile.preferredMosqueId), "Open preferred mosque")
       : "No preference",
+    profile.lastVisitAt ?? profile.updatedAt ?? now,
+    Number.isFinite(profile.visitCount) ? Number(profile.visitCount) : 0,
+    profile.mostOpenedTab ?? profile.lastTab ?? "Home",
+    profile.lastMosqueId ?? "",
+    profile.lastMosqueName ?? "",
+    profile.lastTab ?? "Home",
+    profile.tabSummary ?? "",
   ];
+}
+
+async function lookupMosqueNameInSheets(mosqueId: string): Promise<string | null> {
+  if (!mosqueId) return null;
+  try {
+    const target = directMasterTarget("MASTER_MASJID");
+    const response = await withRetry(() => sheetsClient().spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A2:B`,
+      majorDimension: "ROWS",
+    }));
+    const match = (response.data.values ?? []).find((row) => String(row[0] ?? "") === mosqueId);
+    return match && typeof match[1] === "string" && match[1].trim() ? match[1].trim() : null;
+  } catch {
+    // The visitor profile remains writable even before the mosque directory
+    // has been synchronised; an explicit client-provided name can still be used.
+    return null;
+  }
 }
 
 /**
@@ -1130,7 +1223,7 @@ export async function writeVisitorProfileDirect(profile: DirectVisitorProfile): 
   const target = directVisitorTarget();
   if (!target) {
     throw new SheetsSyncError(
-      "The visitor Google Sheet is not configured. Set GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID or GOOGLE_SHEETS_MASTER_SPREADSHEET_ID on the server.",
+      "The visitor Google Sheet is not configured. Set GOOGLE_SHEETS_VISITOR_SPREADSHEET_URL or GOOGLE_SHEETS_MASTER_SPREADSHEET_URL on the server.",
       503,
     );
   }
@@ -1140,16 +1233,31 @@ export async function writeVisitorProfileDirect(profile: DirectVisitorProfile): 
   const sheetId = await ensureTab(sheets, target.spreadsheetId, target.tab, displayHeaders, 100);
   const existing = await withRetry(() => sheets.spreadsheets.values.get({
     spreadsheetId: target.spreadsheetId,
-    range: `${quoteTab(target.tab)}!A2:I`,
+    range: `${quoteTab(target.tab)}!A2:P`,
     majorDimension: "ROWS",
   }));
   const existingRows = existing.data.values ?? [];
   const existingIndex = existingRows.findIndex((row) => String(row[0]) === profile.id);
   const existingRow = existingIndex >= 0 ? existingRows[existingIndex] : null;
+  const previousMosqueId = existingRow ? String(existingRow[2] ?? "") : "";
+  const previousMosqueName = existingRow ? String(existingRow[3] ?? "") : "";
+  // Keep the existing name only when the favourite mosque itself is unchanged.
+  // A new mosque selection must never inherit the previous mosque's name.
+  const preferredMosqueName = profile.preferredMosqueName?.trim()
+    || (profile.preferredMosqueId && profile.preferredMosqueId === previousMosqueId ? previousMosqueName : "")
+    || await lookupMosqueNameInSheets(profile.preferredMosqueId)
+    || null;
   const row = visitorSheetRow({
     ...profile,
-    preferredMosqueName: profile.preferredMosqueName || (existingRow ? String(existingRow[3] ?? "") : null),
+    preferredMosqueName,
     createdAt: profile.createdAt ?? (existingRow ? String(existingRow[6] ?? "") : undefined),
+    lastVisitAt: profile.lastVisitAt ?? (existingRow ? String(existingRow[9] ?? "") || undefined : undefined),
+    visitCount: profile.visitCount ?? (existingRow ? Number(existingRow[10] ?? 0) || undefined : undefined),
+    mostOpenedTab: profile.mostOpenedTab ?? (existingRow ? String(existingRow[11] ?? "") || undefined : undefined),
+    lastMosqueId: profile.lastMosqueId ?? (existingRow ? String(existingRow[12] ?? "") || undefined : undefined),
+    lastMosqueName: profile.lastMosqueName ?? (existingRow ? String(existingRow[13] ?? "") || undefined : undefined),
+    lastTab: profile.lastTab ?? (existingRow ? String(existingRow[14] ?? "") || undefined : undefined),
+    tabSummary: profile.tabSummary ?? (existingRow ? String(existingRow[15] ?? "") || undefined : undefined),
     updatedAt: new Date().toISOString(),
   });
   let rowNumber: number;
@@ -1159,7 +1267,7 @@ export async function writeVisitorProfileDirect(profile: DirectVisitorProfile): 
       spreadsheetId: target.spreadsheetId,
       range: `${quoteTab(target.tab)}!A${rowNumber}`,
       valueInputOption: "USER_ENTERED",
-      requestBody: { values: [row] },
+      requestBody: { values: [row.map(spreadsheetCell)] },
     }));
   } else {
     const response = await withRetry(() => sheets.spreadsheets.values.append({
@@ -1167,7 +1275,7 @@ export async function writeVisitorProfileDirect(profile: DirectVisitorProfile): 
       range: `${quoteTab(target.tab)}!A:A`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
-      requestBody: { values: [row] },
+      requestBody: { values: [row.map(spreadsheetCell)] },
     }));
     const updatedRange = response.data.updates?.updatedRange ?? "";
     const match = updatedRange.match(/!A(\d+)/);
@@ -1191,7 +1299,107 @@ export async function writeVisitorProfileDirect(profile: DirectVisitorProfile): 
   return { spreadsheetId: target.spreadsheetId, tab: target.tab, row: rowNumber };
 }
 
-export async function readVisitorProfilesFromSheets(limit = 1000): Promise<VisitorProfile[]> {
+export interface VisitorActivityInput {
+  id: string;
+  tab: string;
+  newSession?: boolean;
+  tabCounts?: Record<string, number>;
+  mosqueId?: string;
+  mosqueName?: string;
+}
+
+const VISITOR_ACTIVITY_HEADERS = [
+  "visitorId", "name", "tab", "mosqueId", "mosqueName", "newSession", "occurredAt",
+] as const;
+
+/**
+ * Records an anonymous-in-public visit against the existing visitor row. The
+ * activity sheet stays private; it only helps the Super Admin understand which
+ * sections are useful. No precise location or advertising profile is stored.
+ */
+export async function recordVisitorActivityDirect(input: VisitorActivityInput): Promise<boolean> {
+  const target = directVisitorTarget();
+  if (!target) return false;
+  const sheets = sheetsClient();
+  const headers = visitorSheetHeaders();
+  await ensureTab(sheets, target.spreadsheetId, target.tab, headers.map(humanizeHeader), 100);
+  const response = await withRetry(() => sheets.spreadsheets.values.get({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A2:P`,
+    majorDimension: "ROWS",
+  }));
+  const rows = response.data.values ?? [];
+  const index = rows.findIndex((row) => String(row[0]) === input.id);
+  if (index < 0) return false;
+  const rowNumber = index + 2;
+  const existing = rows[index];
+  const now = new Date().toISOString();
+  const previousCount = Math.max(0, Number(existing[10] ?? 0) || 0);
+  const counts = Object.entries(input.tabCounts ?? {})
+    .filter(([label, count]) => label.trim() && Number.isFinite(count) && count > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const mostOpenedTab = counts[0]?.[0] || input.tab;
+  const tabSummary = counts.slice(0, 6).map(([label, count]) => `${label}: ${count}`).join(" · ");
+  const profile: DirectVisitorProfile = {
+    id: input.id,
+    name: String(existing[1] ?? ""),
+    preferredMosqueId: String(existing[2] ?? ""),
+    preferredMosqueName: String(existing[3] ?? "") || null,
+    locale: String(existing[4] ?? "en"),
+    source: String(existing[5] ?? "web-entry"),
+    createdAt: String(existing[6] ?? now),
+    updatedAt: now,
+    lastVisitAt: now,
+    visitCount: previousCount + (input.newSession ? 1 : 0),
+    mostOpenedTab,
+    lastMosqueId: input.mosqueId ?? (String(existing[12] ?? "") || undefined),
+    lastMosqueName: input.mosqueName ?? (String(existing[13] ?? "") || undefined),
+    lastTab: input.tab,
+    tabSummary,
+  };
+  const values = visitorSheetRow(profile);
+  await withRetry(() => sheets.spreadsheets.values.update({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab(target.tab)}!A${rowNumber}:P${rowNumber}`,
+    valueInputOption: "USER_ENTERED",
+    requestBody: { values: [values.map(spreadsheetCell)] },
+  }));
+
+  const activitySheetId = await ensureTab(
+    sheets,
+    target.spreadsheetId,
+    "VISITOR_ACTIVITY",
+    VISITOR_ACTIVITY_HEADERS.map(humanizeHeader),
+    100,
+  );
+  await withRetry(() => sheets.spreadsheets.values.append({
+    spreadsheetId: target.spreadsheetId,
+    range: `${quoteTab("VISITOR_ACTIVITY")}!A:A`,
+    valueInputOption: "USER_ENTERED",
+    insertDataOption: "INSERT_ROWS",
+    requestBody: {
+      values: [[
+        input.id,
+        profile.name,
+        input.tab,
+        input.mosqueId ?? "",
+        input.mosqueName ?? "",
+        input.newSession === true,
+        now,
+      ].map(spreadsheetCell)],
+    },
+  }));
+  if (activitySheetId != null) {
+    try {
+      await formatTable(sheets, target.spreadsheetId, activitySheetId, VISITOR_ACTIVITY_HEADERS.map(humanizeHeader), 1);
+    } catch {
+      // Activity formatting is optional; the recorded row remains valid.
+    }
+  }
+  return true;
+}
+
+export async function readVisitorProfilesFromSheets(limit = 1000, strict = false): Promise<VisitorProfile[]> {
   try {
     const target = directVisitorTarget();
     if (!target) return [];
@@ -1207,13 +1415,142 @@ export async function readVisitorProfilesFromSheets(limit = 1000): Promise<Visit
       name: String(row[headers.indexOf("name")] ?? ""),
       preferredMosqueId: String(row[headers.indexOf("preferredMosqueId")] ?? "") || undefined,
       preferredMosqueName: String(row[headers.indexOf("preferredMosqueName")] ?? "") || undefined,
-      locale: ["en", "ar"].includes(String(row[headers.indexOf("locale")])) ? String(row[headers.indexOf("locale")]) as "en" | "ar" : "en",
+      locale: (["en", "ur", "ar"].includes(String(row[headers.indexOf("locale")])) ? String(row[headers.indexOf("locale")]) : "en") as "en" | "ur" | "ar",
       source: String(row[headers.indexOf("source")] ?? "") || undefined,
       createdAt: String(row[headers.indexOf("createdAt")] ?? "") || undefined,
       updatedAt: String(row[headers.indexOf("updatedAt")] ?? "") || undefined,
+      lastVisitAt: String(row[headers.indexOf("lastVisitAt")] ?? "") || undefined,
+      visitCount: Number(row[headers.indexOf("visitCount")] ?? 0) || 0,
+      mostOpenedTab: String(row[headers.indexOf("mostOpenedTab")] ?? "") || undefined,
+      lastMosqueId: String(row[headers.indexOf("lastMosqueId")] ?? "") || undefined,
+      lastMosqueName: String(row[headers.indexOf("lastMosqueName")] ?? "") || undefined,
+      lastTab: String(row[headers.indexOf("lastTab")] ?? "") || undefined,
+      tabSummary: String(row[headers.indexOf("tabSummary")] ?? "") || undefined,
     })).filter((profile) => profile.id && profile.name);
   } catch (error) {
+    if (strict) throw error;
     console.error("Unable to read visitor sheet", error instanceof Error ? error.message : "unknown error");
+    return [];
+  }
+}
+
+function sheetBoolean(value: unknown) {
+  return value === true || String(value).trim().toLowerCase() === "true";
+}
+
+function sheetNumber(value: unknown) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
+}
+
+function sheetList(value: unknown) {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value !== "string" || !value.trim()) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return value.split(",").map((item) => item.trim()).filter(Boolean);
+  }
+}
+
+/**
+ * Reads manager identity and assignment details directly from the restricted
+ * workbook for Super Admin dashboards. It intentionally bypasses Firestore so
+ * the reporting surface reflects the operational Sheets record.
+ */
+export async function readManagerUsersFromSheets(limit = 1000, strict = false): Promise<Array<{
+  id: string;
+  displayName?: string;
+  email?: string;
+  emailVerified?: boolean;
+  mobilePrivate?: string;
+  role?: string;
+  status?: string;
+  mosqueId?: string;
+  approvedAt?: string;
+  nextVerificationAt?: string;
+  updatedAt?: string;
+}>> {
+  try {
+    const target = directMasterTarget("MANAGER_USERS");
+    const response = await withRetry(() => sheetsClient().spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A2:M`,
+      majorDimension: "ROWS",
+    }));
+    const index = Object.fromEntries(MANAGER_USER_HEADERS.map((header, position) => [header, position]));
+    return (response.data.values ?? []).slice(0, limit).flatMap((row) => {
+      const id = String(row[index.id] ?? "").trim();
+      if (!id) return [];
+      const value = (key: keyof typeof index) => String(row[index[key]] ?? "").trim();
+      return [{
+        id,
+        displayName: value("displayName") || undefined,
+        email: value("email") || undefined,
+        emailVerified: sheetBoolean(row[index.emailVerified]),
+        mobilePrivate: value("mobilePrivate") || undefined,
+        role: value("role") || undefined,
+        status: value("status") || undefined,
+        mosqueId: value("mosqueId") || undefined,
+        approvedAt: value("approvedAt") || undefined,
+        nextVerificationAt: value("nextVerificationAt") || undefined,
+        updatedAt: value("updatedAt") || undefined,
+      }];
+    });
+  } catch (error) {
+    if (strict) throw error;
+    console.error("Unable to read manager users from Google Sheets", error instanceof Error ? error.message : "unknown error");
+    return [];
+  }
+}
+
+/** Reads the complete public-safe mosque directory record directly from Sheets. */
+export async function readMosquesFromSheets(limit = 5000, strict = false): Promise<Mosque[]> {
+  try {
+    const target = directMasterTarget("MASTER_MASJID");
+    const response = await withRetry(() => sheetsClient().spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab(target.tab)}!A2:Y`,
+      majorDimension: "ROWS",
+    }));
+    const index = Object.fromEntries(MOSQUE_DIRECTORY_HEADERS.map((header, position) => [header, position]));
+    return (response.data.values ?? []).slice(0, limit).flatMap((row) => {
+      const id = String(row[index.id] ?? "").trim();
+      const name = String(row[index.name] ?? "").trim();
+      if (!id || !name) return [];
+      const value = (key: keyof typeof index) => String(row[index[key]] ?? "").trim();
+      const latitude = sheetNumber(row[index.latitude]);
+      const longitude = sheetNumber(row[index.longitude]);
+      return [{
+        id,
+        name,
+        address: value("address"),
+        locality: value("locality"),
+        city: value("city"),
+        state: value("state"),
+        postalCode: value("postalCode") || undefined,
+        phone: value("phone") || undefined,
+        latitude,
+        longitude,
+        googleMapsUrl: value("googleMapsUrl") || undefined,
+        verified: sheetBoolean(row[index.verified]),
+        active: sheetBoolean(row[index.active]),
+        zimmedarId: value("zimmedarId") || undefined,
+        imamName: value("imamName") || undefined,
+        mutawalliName: value("mutawalliName") || undefined,
+        maktabAvailable: sheetBoolean(row[index.maktabAvailable]),
+        maktabDetails: value("maktabDetails") || undefined,
+        janazahAvailable: sheetBoolean(row[index.janazahAvailable]),
+        charpaiAvailable: sheetBoolean(row[index.charpaiAvailable]),
+        charpaiCount: sheetNumber(row[index.charpaiCount]),
+        facilities: sheetList(row[index.facilities]),
+        updatedAt: value("updatedAt") || undefined,
+      }];
+    });
+  } catch (error) {
+    if (strict) throw error;
+    console.error("Unable to read mosque directory from Google Sheets", error instanceof Error ? error.message : "unknown error");
     return [];
   }
 }
@@ -1246,6 +1583,31 @@ export async function deleteVisitorProfileFromSheets(id: string): Promise<boolea
       }],
     },
   }));
+  // Remove the visitor's private activity rows as well, so a deletion request
+  // does not leave a name/visitor-ID trail in the activity worksheet.
+  const activity = metadata.data.sheets?.find((sheet) => sheet.properties?.title === "VISITOR_ACTIVITY");
+  const activitySheetId = activity?.properties?.sheetId;
+  if (activitySheetId != null) {
+    const activityRows = await withRetry(() => sheets.spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab("VISITOR_ACTIVITY")}!A2:A`,
+      majorDimension: "COLUMNS",
+    }));
+    const ids = activityRows.data.values?.[0] ?? [];
+    const indexes = ids.flatMap((value, index) => String(value) === id ? [index + 1] : []).sort((a, b) => b - a);
+    for (const rowIndex of indexes) {
+      await withRetry(() => sheets.spreadsheets.batchUpdate({
+        spreadsheetId: target.spreadsheetId,
+        requestBody: {
+          requests: [{
+            deleteDimension: {
+              range: { sheetId: activitySheetId, dimension: "ROWS", startIndex: rowIndex, endIndex: rowIndex + 1 },
+            },
+          }],
+        },
+      }));
+    }
+  }
   return true;
 }
 
@@ -1310,14 +1672,14 @@ function directMasterTarget(tab: string) {
   const spreadsheetId = configuredMasterSpreadsheetId();
   if (!spreadsheetId) {
     throw new SheetsSyncError(
-      "The operational Google Sheet is not configured. Set GOOGLE_SHEETS_MASTER_SPREADSHEET_ID on the server.",
+      "The operational Google Sheet is not configured. Set GOOGLE_SHEETS_MASTER_SPREADSHEET_URL on the server.",
       503,
     );
   }
   return { spreadsheetId, tab };
 }
 
-function directAnnouncementRow(input: DirectAnnouncementInput): SheetValue[] {
+function directAnnouncementRow(input: DirectAnnouncementInput): SheetCell[] {
   return [
     input.id,
     input.mosqueId ?? "",
@@ -1379,7 +1741,7 @@ export async function writeAnnouncementDirect(input: DirectAnnouncementInput): P
       spreadsheetId: target.spreadsheetId,
       range: `${quoteTab(target.tab)}!A${rowNumber}`,
       valueInputOption: "USER_ENTERED",
-      requestBody: { values: [row] },
+      requestBody: { values: [row.map(spreadsheetCell)] },
     }));
   } else {
     const response = await withRetry(() => sheets.spreadsheets.values.append({
@@ -1387,7 +1749,7 @@ export async function writeAnnouncementDirect(input: DirectAnnouncementInput): P
       range: `${quoteTab(target.tab)}!A:A`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
-      requestBody: { values: [row] },
+      requestBody: { values: [row.map(spreadsheetCell)] },
     }));
     const match = (response.data.updates?.updatedRange ?? "").match(/!A(\d+)/);
     rowNumber = match ? Number(match[1]) : ids.length + 2;
@@ -1443,7 +1805,7 @@ export async function updateAnnouncementStatusDirect(id: string, status: "publis
   const now = new Date().toISOString();
   // Update only the status/publish/update cells so audit columns written by
   // the manager remain intact.
-  const data: { range: string; values: SheetValue[][] }[] = [
+  const data: { range: string; values: SheetCell[][] }[] = [
     { range: `${quoteTab(target.tab)}!F${rowNumber}`, values: [[status]] },
     { range: `${quoteTab(target.tab)}!K${rowNumber}`, values: [[now]] },
   ];
@@ -1488,6 +1850,31 @@ async function deleteDirectRow(tab: string, id: string): Promise<boolean> {
       }],
     },
   }));
+  // Remove the visitor's private activity rows as well, so a deletion request
+  // does not leave a name/visitor-ID trail in the activity worksheet.
+  const activity = metadata.data.sheets?.find((sheet) => sheet.properties?.title === "VISITOR_ACTIVITY");
+  const activitySheetId = activity?.properties?.sheetId;
+  if (activitySheetId != null) {
+    const activityRows = await withRetry(() => sheets.spreadsheets.values.get({
+      spreadsheetId: target.spreadsheetId,
+      range: `${quoteTab("VISITOR_ACTIVITY")}!A2:A`,
+      majorDimension: "COLUMNS",
+    }));
+    const ids = activityRows.data.values?.[0] ?? [];
+    const indexes = ids.flatMap((value, index) => String(value) === id ? [index + 1] : []).sort((a, b) => b - a);
+    for (const rowIndex of indexes) {
+      await withRetry(() => sheets.spreadsheets.batchUpdate({
+        spreadsheetId: target.spreadsheetId,
+        requestBody: {
+          requests: [{
+            deleteDimension: {
+              range: { sheetId: activitySheetId, dimension: "ROWS", startIndex: rowIndex, endIndex: rowIndex + 1 },
+            },
+          }],
+        },
+      }));
+    }
+  }
   return true;
 }
 
@@ -1526,7 +1913,7 @@ export async function recordManagerActivityDirect(input: {
           input.targetType,
           input.targetId,
           input.details == null ? "" : JSON.stringify(input.details),
-        ]],
+        ].map(spreadsheetCell)],
       },
     }));
   } catch (error) {
@@ -1567,7 +1954,7 @@ export interface DirectMosqueEventInput {
   updatedAt?: string | null;
 }
 
-function directEventRow(input: DirectMosqueEventInput): SheetValue[] {
+function directEventRow(input: DirectMosqueEventInput): SheetCell[] {
   const now = new Date().toISOString();
   return [
     input.id,
@@ -1627,7 +2014,7 @@ export async function writeMosqueEventDirect(input: DirectMosqueEventInput) {
       spreadsheetId: target.spreadsheetId,
       range: `${quoteTab(target.tab)}!A${rowNumber}`,
       valueInputOption: "USER_ENTERED",
-      requestBody: { values: [row] },
+      requestBody: { values: [row.map(spreadsheetCell)] },
     }));
   } else {
     const appended = await withRetry(() => sheets.spreadsheets.values.append({
@@ -1635,7 +2022,7 @@ export async function writeMosqueEventDirect(input: DirectMosqueEventInput) {
       range: `${quoteTab(target.tab)}!A:A`,
       valueInputOption: "USER_ENTERED",
       insertDataOption: "INSERT_ROWS",
-      requestBody: { values: [row] },
+      requestBody: { values: [row.map(spreadsheetCell)] },
     }));
     const match = (appended.data.updates?.updatedRange ?? "").match(/!A(\d+)/);
     rowNumber = match ? Number(match[1]) : rows.length + 2;
@@ -1732,10 +2119,17 @@ function configuredSpreadsheetId(raw: string | undefined, environmentName: strin
 }
 
 export function configuredMasterSpreadsheetId() {
-  return configuredSpreadsheetId(
-    process.env.GOOGLE_SHEETS_MASTER_SPREADSHEET_ID,
-    "GOOGLE_SHEETS_MASTER_SPREADSHEET_ID",
-  );
+  // New URL-based configuration takes precedence so the old workbook can be
+  // retired without leaving a stale ID behind in the deployment.
+  const raw = process.env.GOOGLE_SHEETS_MASTER_SPREADSHEET_URL
+    || process.env.GOOGLE_SHEETS_MASTER_URL
+    || process.env.GOOGLE_SHEETS_MASTER_SPREADSHEET_ID;
+  const environmentName = process.env.GOOGLE_SHEETS_MASTER_SPREADSHEET_URL
+    ? "GOOGLE_SHEETS_MASTER_SPREADSHEET_URL"
+    : process.env.GOOGLE_SHEETS_MASTER_URL
+      ? "GOOGLE_SHEETS_MASTER_URL"
+      : "GOOGLE_SHEETS_MASTER_SPREADSHEET_ID";
+  return configuredSpreadsheetId(raw, environmentName);
 }
 
 /**
@@ -1745,14 +2139,15 @@ export function configuredMasterSpreadsheetId() {
  * accepted as a backwards-compatible alias.
  */
 export function configuredVisitorSpreadsheetId() {
-  const primary = process.env.GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID;
-  if (primary?.trim()) {
-    return configuredSpreadsheetId(primary, "GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID");
-  }
-  return configuredSpreadsheetId(
-    process.env.GOOGLE_SHEETS_USERS_SPREADSHEET_ID,
-    "GOOGLE_SHEETS_USERS_SPREADSHEET_ID",
-  );
+  const candidates = [
+    [process.env.GOOGLE_SHEETS_VISITOR_SPREADSHEET_URL, "GOOGLE_SHEETS_VISITOR_SPREADSHEET_URL"],
+    [process.env.GOOGLE_SHEETS_VISITOR_URL, "GOOGLE_SHEETS_VISITOR_URL"],
+    [process.env.GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID, "GOOGLE_SHEETS_VISITOR_SPREADSHEET_ID"],
+    [process.env.GOOGLE_SHEETS_USERS_SPREADSHEET_ID, "GOOGLE_SHEETS_USERS_SPREADSHEET_ID"],
+  ] as const;
+  const selected = candidates.find(([value]) => value?.trim());
+  if (!selected) return null;
+  return configuredSpreadsheetId(selected[0], selected[1]);
 }
 
 export function spreadsheetUrl(spreadsheetId: string) {
@@ -1799,6 +2194,35 @@ export async function getSheetsStatus() {
     statusErrors.push(message);
   }
   const registryEntries = MASTER_SHEETS.filter((name) => typeof registry[name] === "string");
+  const workbookSheets = async (spreadsheetId: string | null) => {
+    if (!spreadsheetId) return [];
+    try {
+      const sheets = sheetsClient();
+      const response = await withRetry(() => sheets.spreadsheets.get({
+        spreadsheetId,
+        fields: "sheets.properties(sheetId,title)",
+      }));
+      return (response.data.sheets ?? []).flatMap((sheet) => {
+        const title = sheet.properties?.title;
+        const sheetId = sheet.properties?.sheetId;
+        if (!title || sheetId == null) return [];
+        return [{
+          title,
+          label: sheetDisplayName(title),
+          url: `${spreadsheetUrl(spreadsheetId)}/edit#gid=${sheetId}`,
+        }];
+      });
+    } catch (error) {
+      statusErrors.push(error instanceof Error ? error.message : "Workbook tabs could not be listed.");
+      return [];
+    }
+  };
+  const [masterSheets, visitorSheets] = await Promise.all([
+    workbookSheets(masterSpreadsheetId),
+    visitorSpreadsheetId && visitorSpreadsheetId !== masterSpreadsheetId
+      ? workbookSheets(visitorSpreadsheetId)
+      : Promise.resolve([]),
+  ]);
   return {
     credentialsConfigured: isSheetsCredentialConfigured() && !credentialError,
     credentialError,
@@ -1807,6 +2231,8 @@ export async function getSheetsStatus() {
     masterWorkbookUrl: masterSpreadsheetId ? spreadsheetUrl(masterSpreadsheetId) : null,
     visitorSpreadsheetId,
     visitorWorkbookUrl: visitorSpreadsheetId ? spreadsheetUrl(visitorSpreadsheetId) : null,
+    masterSheets,
+    visitorSheets,
     destinationError,
     registryEntries,
     destinationConfigured: Boolean(masterSpreadsheetId) || Boolean(visitorSpreadsheetId) || registryEntries.length > 0,
@@ -1835,7 +2261,7 @@ export async function syncGoogleSheets(actorId: string, actor?: { email?: string
   if (!masterSpreadsheetId && !visitorWorkbookId && !hasRegistryTarget) {
     const email = sheetsServiceAccountEmail();
     throw new SheetsSyncError(
-      `No destination workbook is configured. Create a Google Sheet, share it with ${email ?? "the service-account email"} as Editor, and set GOOGLE_SHEETS_MASTER_SPREADSHEET_ID to its ID or full URL in Vercel. Alternatively, bootstrap per-master IDs in integration_settings/google_sheets.`,
+      `No destination workbook is configured. Create a Google Sheet, share it with ${email ?? "the service-account email"} as Editor, and set GOOGLE_SHEETS_MASTER_SPREADSHEET_URL to its full URL in Vercel. Alternatively, bootstrap per-master IDs in integration_settings/google_sheets.`,
       400,
     );
   }
@@ -2084,7 +2510,7 @@ const MANAGER_USER_HEADERS = [
   "emailLink",
 ] as const;
 
-function verificationSheetRow(id: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+function verificationSheetRow(id: string, data: FirebaseFirestore.DocumentData): SheetCell[] {
   const email = typeof data.email === "string" ? data.email : "";
   const mapsUrl = typeof data.googleMapsUrl === "string" ? data.googleMapsUrl : "";
   const latitude = typeof data.latitude === "number" ? data.latitude : null;
@@ -2108,7 +2534,7 @@ function verificationSheetRow(id: string, data: FirebaseFirestore.DocumentData):
   });
 }
 
-function managerUserSheetRow(id: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+function managerUserSheetRow(id: string, data: FirebaseFirestore.DocumentData): SheetCell[] {
   const email = typeof data.email === "string" ? data.email : "";
   const values: Record<string, unknown> = { ...data, id };
   return MANAGER_USER_HEADERS.map((key) => {
@@ -2128,7 +2554,7 @@ async function upsertDirectRow(
   tab: string,
   headers: readonly string[],
   id: string,
-  row: SheetValue[],
+  row: SheetCell[],
 ): Promise<number> {
   const sheets = sheetsClient();
   const displayHeaders = headers.map(humanizeHeader);
@@ -2236,7 +2662,7 @@ const TEAM_ACCESS_HEADERS = [
   "lastLoginAt",
 ] as const;
 
-function teamAccessRow(id: string, data: FirebaseFirestore.DocumentData): SheetValue[] {
+function teamAccessRow(id: string, data: FirebaseFirestore.DocumentData): SheetCell[] {
   const values: Record<string, unknown> = { ...data, id };
   return TEAM_ACCESS_HEADERS.map((key) => cell(values[key]));
 }
@@ -2369,7 +2795,7 @@ export interface DirectGlobalEventInput {
   updatedAt?: string | null;
 }
 
-function globalEventRow(input: DirectGlobalEventInput): SheetValue[] {
+function globalEventRow(input: DirectGlobalEventInput): SheetCell[] {
   const now = new Date().toISOString();
   return [
     input.id,

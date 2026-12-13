@@ -40,10 +40,10 @@ export function SiteFooter() {
             <FooterLink href="/admin">Administration</FooterLink>
           </div>
           <p className="mt-5 flex items-start gap-2 text-[13px] leading-6 text-white/45"><ShieldCheck size={16} className="mt-1 shrink-0 text-champagne" />Private manager and administrator areas are access-controlled. Phone numbers are never shown publicly.</p>
-          <div className="mt-4 flex flex-col items-start gap-1 text-[13px] text-white/60"><a href={`mailto:${SITE_CONTACT.email}`} className="inline-flex min-h-11 items-center break-all hover:text-white">{SITE_CONTACT.email}</a><a href={SITE_CONTACT.website} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center hover:text-white">{SITE_CONTACT.websiteLabel}</a></div>
+          <div className="mt-4 flex flex-col items-start gap-1 text-[13px] text-white/60"><a href={`mailto:${SITE_CONTACT.email}`} className="inline-flex min-h-11 items-center break-all hover:text-white">{SITE_CONTACT.email}</a></div>
         </div>
       </div>
-      <div className="border-t border-white/10"><div className="page-shell flex flex-col gap-2 py-5 text-[12px] leading-5 text-white/45 sm:flex-row sm:items-center sm:justify-between"><span>© 2026 Sooban Talha Technologies. All rights reserved.</span><span>No visitor account required</span></div></div>
+      <div className="border-t border-white/10"><div className="page-shell flex flex-col gap-2 py-5 text-[12px] leading-5 text-white/45 sm:flex-row sm:items-center sm:justify-between"><span>© 2026 Masjid Connect Moradabad. All rights reserved.</span><span>No visitor account required</span></div></div>
     </footer>
   );
 }

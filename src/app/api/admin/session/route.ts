@@ -8,8 +8,9 @@ import { isTrustedMutation, jsonResponse, readJsonBody, sessionCookieOptions } f
 import { sessionRequestSchema } from "@/lib/schemas";
 import { resolveAdminIdentity } from "@/lib/admin-access";
 import { FieldValue } from "firebase-admin/firestore";
-import { checkAdminDevice } from "@/lib/admin-device";
+import { consumeAdminLoginChallenge, createAdminLoginChallenge } from "@/lib/admin-device";
 import { syncAdminTeamMemberDirect } from "@/lib/google-sheets";
+import { verifyAdminPassword } from "@/lib/admin-password";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -49,23 +50,65 @@ export async function POST(request: Request) {
       );
     }
     if (identity.isSuperAdmin) {
+      if (decoded.firebase?.sign_in_provider !== "password") {
+        return jsonResponse({
+          error: "Super Admin access requires the verified email-and-password sign-in method.",
+          passwordSignInRequired: true,
+        }, { status: 403 });
+      }
       if (!body.data.deviceId) {
         return jsonResponse({
           error: "A device identifier is required for Super Admin sign-in.",
           deviceVerificationRequired: true,
         }, { status: 400 });
       }
-      const device = await checkAdminDevice(db, {
+
+      // Factor 2: every Super Admin session requires a fresh email round-trip.
+      // A trusted device is remembered only after this email step; it never
+      // replaces email verification on subsequent sign-ins.
+      if (!body.data.loginChallengeId) {
+        const challenge = await createAdminLoginChallenge(db, {
+          uid: user.uid,
+          email: user.email ?? identity.email,
+          deviceId: body.data.deviceId,
+        });
+        return jsonResponse({
+          error: "Password accepted. We sent a verification email to your administrator address. Open it to continue this sign-in.",
+          deviceVerificationRequired: true,
+          emailVerificationRequired: true,
+          verificationId: challenge.verificationId,
+          email: challenge.email,
+        }, { status: 403 });
+      }
+
+      // The password is verified again server-side after the email step. The
+      // browser supplies it; the server never trusts a client-side boolean.
+      const confirmation = body.data.confirmationPassword;
+      if (!confirmation) {
+        return jsonResponse({
+          error: "Email verified. Enter your administrator password once more to open the secure workspace.",
+          passwordConfirmationRequired: true,
+        }, { status: 403 });
+      }
+      const confirmed = await verifyAdminPassword(user.email ?? identity.email, confirmation, user.uid);
+      if (!confirmed) {
+        return jsonResponse({
+          error: "The confirmation password did not match this administrator account.",
+          passwordConfirmationRequired: true,
+        }, { status: 403 });
+      }
+      const consumed = await consumeAdminLoginChallenge(db, {
         uid: user.uid,
         email: user.email ?? identity.email,
         deviceId: body.data.deviceId,
+        challenge: body.data.loginChallengeId,
       });
-      if (!device.trusted) {
+      if (!consumed) {
         return jsonResponse({
-          error: "This is a new Super Admin device. We sent a verification email to your administrator address. Open it on this device before continuing.",
+          error: "This email-verification link is invalid, expired or already used. Start sign-in again to receive a fresh email.",
           deviceVerificationRequired: true,
-          verificationId: device.verificationId,
-          email: device.email,
+          emailVerificationRequired: true,
+          challengeExpired: true,
         }, { status: 403 });
       }
     }

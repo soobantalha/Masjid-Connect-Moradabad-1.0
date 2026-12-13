@@ -42,7 +42,7 @@ export function readLocalVisitorProfile(): LocalVisitorProfile | null {
       id: parsed.id,
       name: parsed.name,
       preferredMosqueId: typeof parsed.preferredMosqueId === "string" ? parsed.preferredMosqueId : null,
-      locale: parsed.locale === "ar" ? "ar" : "en",
+      locale: parsed.locale === "ar" || parsed.locale === "ur" ? parsed.locale : "en",
       consentedToSheets: parsed.consentedToSheets === true,
       savedAt: typeof parsed.savedAt === "string" ? parsed.savedAt : new Date().toISOString(),
       serverSynced: parsed.serverSynced === true,
@@ -115,11 +115,11 @@ export async function syncVisitorProfile(
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(typeof result.error === "string" ? result.error : "The visitor Google Sheet could not be updated.");
+      throw new Error("Your profile could not be synced right now. It is safe on this device.");
     }
     const syncResult = {
       success: true,
-      sheetsSynced: result.sheetsSynced === true,
+      sheetsSynced: result.saved === true,
       preferredMosqueName: typeof result.profile?.preferredMosqueName === "string" ? result.profile.preferredMosqueName : null,
     } satisfies VisitorProfileSyncResult;
     lastCompletedSync = { signature, result: syncResult, at: Date.now() };
@@ -143,7 +143,7 @@ export async function deleteSyncedVisitorProfile(id: string): Promise<boolean> {
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(typeof result.error === "string" ? result.error : "The visitor Google Sheet row could not be removed.");
+    throw new Error("Your online record could not be removed right now. Please try again later.");
   }
-  return result.sheetsSynced === true;
+  return result.removed === true;
 }

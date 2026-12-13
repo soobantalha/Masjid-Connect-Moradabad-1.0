@@ -276,3 +276,12 @@ html[dir="rtl"] .tabular-nums { direction: ltr; unicode-bidi: isolate; }
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   main > * { animation: none; }
 }
+
+/* Optional larger-text mode for older visitors and low-vision users. */
+html[data-text-scale="large"] body { font-size: 18px; line-height: 1.68; }
+html[data-text-scale="large"] .text-xs, html[data-text-scale="large"] .text-sm { font-size: 16px !important; }
+html[data-text-scale="large"] .text-base { font-size: 18px !important; }
+html[data-text-scale="large"] .text-lg { font-size: 21px !important; }
+html[data-text-scale="large"] .primary-button, html[data-text-scale="large"] .secondary-button { font-size: 17px; min-height: 58px; }
+html[data-text-scale="large"] .field { font-size: 18px; min-height: 60px; }
+html[data-text-scale="large"] .pill { font-size: 13px; }

@@ -13,10 +13,25 @@ export interface AdminPrayerSchedule {
   updatedByName?: string | null;
 }
 
+export interface AdminManager {
+  id: string;
+  displayName?: string;
+  email?: string;
+  emailVerified?: boolean;
+  mobilePrivate?: string;
+  role?: string;
+  status?: string;
+  mosqueId?: string;
+  approvedAt?: string;
+  nextVerificationAt?: string;
+  updatedAt?: string;
+}
+
 export interface AdminState {
   mosques: Mosque[];
   prayerSchedules: Record<string, AdminPrayerSchedule>;
   requests: (ZimmedarRequest & { locality?: string; ownerUid?: string })[];
+  managers: AdminManager[];
   mosqueEvents: MosqueEvent[];
   globalEvents: GlobalEvent[];
   announcements: Announcement[];

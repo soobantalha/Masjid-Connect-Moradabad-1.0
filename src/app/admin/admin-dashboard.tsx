@@ -27,7 +27,7 @@ const nav: NavItem[] = [
   { id: "announcements", label: "Announcements", icon: Megaphone, permissions: ["manage_content"] },
   { id: "notifications", label: "Notifications", icon: Bell, permissions: ["manage_notifications"] },
   { id: "analytics", label: "Analytics", icon: BarChart3, permissions: ["view_reports"] },
-  { id: "sheets", label: "Google Sheets", icon: FileSpreadsheet, permissions: ["view_reports", "manage_sheets"] },
+  { id: "sheets", label: "Google Sheets", icon: FileSpreadsheet, superOnly: true },
   { id: "ads", label: "Advertisements", icon: Megaphone, permissions: ["manage_settings"] },
   { id: "security", label: "Security & audit", icon: ShieldCheck, superOnly: true },
   { id: "settings", label: "Global settings", icon: Settings, permissions: ["manage_settings"] },
@@ -47,6 +47,7 @@ export default function SuperAdminDashboard() {
     mosques: [],
     prayerSchedules: {},
     requests: [],
+    managers: [],
     mosqueEvents: [],
     globalEvents: [],
     announcements: [],
@@ -71,6 +72,7 @@ export default function SuperAdminDashboard() {
           mosques: Array.isArray(result.mosques) ? result.mosques : [],
           prayerSchedules: result.prayerSchedules && typeof result.prayerSchedules === "object" ? result.prayerSchedules : {},
           requests: Array.isArray(result.requests) ? result.requests : [],
+          managers: Array.isArray(result.managers) ? result.managers : [],
           mosqueEvents: Array.isArray(result.mosqueEvents) ? result.mosqueEvents : [],
           globalEvents: Array.isArray(result.globalEvents) ? result.globalEvents : [],
           announcements: Array.isArray(result.announcements) ? result.announcements : [],
@@ -254,7 +256,7 @@ export default function SuperAdminDashboard() {
   return <div className="min-h-screen bg-[#f4f6f3] text-ink dark:bg-[#071915] dark:text-white">
     <aside className={cn("fixed inset-y-0 left-0 z-50 flex w-[288px] max-w-[88vw] flex-col border-r bg-emerald-950 pb-[env(safe-area-inset-bottom)] text-white transition-transform lg:translate-x-0", menuOpen ? "translate-x-0" : "-translate-x-full")}>
       <div className="flex h-[70px] items-center justify-between border-b border-white/10 px-5 pt-[env(safe-area-inset-top)]"><div className="[&_span]:!text-white"><Logo /></div><button className="text-white/60 lg:hidden" onClick={() => setMenuOpen(false)} aria-label="Close navigation"><X size={19} /></button></div>
-      <div className="mx-4 mt-4 rounded-[18px] border border-champagne/20 bg-champagne/10 p-4"><div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-champagne"><ShieldCheck size={13} />{admin ? adminRoleLabel(admin.role) : "Administrator"}</div><p className="mt-2 text-xs font-bold">{admin?.displayName ?? "Sooban Talha Technologies"}</p><p className="mt-1 text-[12px] text-white/45">Restricted admin workspace</p></div>
+      <div className="mx-4 mt-4 rounded-[18px] border border-champagne/20 bg-champagne/10 p-4"><div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.16em] text-champagne"><ShieldCheck size={13} />{admin ? adminRoleLabel(admin.role) : "Administrator"}</div><p className="mt-2 text-xs font-bold">{admin?.displayName ?? "Administrator"}</p><p className="mt-1 text-[12px] text-white/45">Restricted admin workspace</p></div>
       <nav className="mt-4 flex-1 space-y-1 overflow-y-auto px-3 pb-5" aria-label="Super Admin modules">{visibleNav.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => { setTab(id); setMenuOpen(false); setQuery(""); }} className={cn("flex min-h-[48px] w-full items-center gap-3 rounded-[14px] px-3.5 py-3 text-left text-[14px] font-semibold text-white/55 transition hover:bg-white/5 hover:text-white", tab === id && "bg-champagne text-emerald-950 hover:bg-champagne hover:text-emerald-950")}><Icon size={16} />{label}{id === "zimmedars" && state.requests.filter((r) => r.status === "pending").length > 0 && <span className={cn("ml-auto rounded-full px-2 py-0.5 text-[9px]", tab === id ? "bg-emerald-950 text-white" : "bg-rose-500 text-white")}>{state.requests.filter((r) => r.status === "pending").length}</span>}</button>)}</nav>
       <div className="border-t border-white/10 p-4"><button onClick={logout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-semibold text-white/50 hover:bg-white/5 hover:text-white"><LogOut size={16} />Sign out securely</button></div>
     </aside>

@@ -5,7 +5,7 @@ import { Bell, Clock3, MapPin, Navigation, Settings } from "lucide-react";
 import { displayClock, formatCountdown, getNextPrayerForMode, PRAYER_ORDER, type PrayerFocus } from "@/lib/prayer";
 import { PRAYER_LABELS, type DailyPrayers, type PrayerName } from "@/lib/types";
 import { usePreferences } from "@/lib/preferences";
-import { t } from "@/lib/i18n";
+import { t, type Locale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export function NextPrayerCard({ timings, compact = false }: { timings: DailyPrayers; compact?: boolean }) {
@@ -35,7 +35,7 @@ export function NextPrayerCard({ timings, compact = false }: { timings: DailyPra
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[.17em] text-champagne">
             <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-champagne opacity-40" /><span className="relative inline-flex h-2 w-2 rounded-full bg-champagne" /></span>
-            {focus === "next" ? t(preferences.locale, "nextPrayer") : focus === "azaan" ? "Next Azaan" : "Next Jamaat"}
+            {focus === "next" ? t(preferences.locale, "nextPrayer") : focus === "azaan" ? t(preferences.locale, "nextAzaan") : t(preferences.locale, "nextJamaat")}
           </div>
           <div className="flex rounded-[13px] border border-white/10 bg-white/[.07] p-1" role="group" aria-label="Prayer countdown focus">
             {focusOptions.map((option) => <button key={option.id} type="button" aria-pressed={focus === option.id} onClick={() => setFocus(option.id)} className={cn("min-h-[34px] rounded-[9px] px-2.5 py-1.5 text-[11px] font-bold transition", focus === option.id ? "bg-champagne text-emerald-950 shadow-sm" : "text-white/60 hover:text-white")}>{option.label}</button>)}
@@ -69,7 +69,7 @@ export function PrayerTimesPanel({ timings, source, mosqueName, maghribAutomatic
   const [now, setNow] = useState<Date | null>(null);
   useEffect(() => { setNow(new Date()); const timer = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(timer); }, []);
   const next = now ? getNextPrayerForMode(timings, now)?.name ?? null : null;
-  const dateLocale = preferences.locale === "ar" ? "ar" : "en-IN";
+  const dateLocale = preferences.locale === "ar" ? "ar" : preferences.locale === "ur" ? "ur-IN" : "en-IN";
   return (
     <section className="solid-card overflow-hidden rounded-[26px]" aria-labelledby="today-prayers">
       <div className="flex flex-col gap-3 border-b bg-emerald-950/[.018] p-5 dark:bg-white/[.02] sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5">
@@ -92,7 +92,7 @@ export function PrayerTimesPanel({ timings, source, mosqueName, maghribAutomatic
   );
 }
 
-function PrayerRow({ name, time, active, locale, automatic = false }: { name: PrayerName; time: DailyPrayers[PrayerName]; active: boolean; locale: "en" | "ar"; automatic?: boolean }) {
+function PrayerRow({ name, time, active, locale, automatic = false }: { name: PrayerName; time: DailyPrayers[PrayerName]; active: boolean; locale: Locale; automatic?: boolean }) {
   return (
     <div className={cn("relative grid grid-cols-[1.15fr_1fr_1fr] items-center px-5 py-4 transition sm:grid-cols-[1.35fr_1fr_1fr] sm:px-6 sm:py-[18px]", active && "bg-champagne/[.09]")}>
       {active && <span className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-champagne-dark dark:bg-champagne" />}

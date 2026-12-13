@@ -20,6 +20,14 @@ export async function POST(request: Request) {
   if (!body.success) return body.response;
   try {
     const decoded = await auth.verifyIdToken(body.data.idToken, true);
+    // A previously verified account is not a fresh second factor. Only a
+    // Firebase email-link sign-in proves that this challenge was opened from
+    // the administrator mailbox during the current login attempt.
+    if (decoded.firebase?.sign_in_provider !== "emailLink") {
+      return jsonResponse({
+        error: "Open the secure sign-in link sent to your administrator email. A normal password sign-in cannot complete this step.",
+      }, { status: 403 });
+    }
     const user = await auth.getUser(decoded.uid);
     if (user.disabled || !user.emailVerified || !user.email) {
       return jsonResponse({ error: "Open the verification email and verify this administrator account first." }, { status: 403 });

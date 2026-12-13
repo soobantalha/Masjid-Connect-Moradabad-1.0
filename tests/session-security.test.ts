@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   mosqueGet: vi.fn(),
   collection: vi.fn(),
   checkAdminDevice: vi.fn(),
+  createAdminLoginChallenge: vi.fn(),
+  consumeAdminLoginChallenge: vi.fn(),
+  verifyAdminPassword: vi.fn(),
   adminConfigured: true,
   dbConfigured: true,
 }));
@@ -30,6 +33,12 @@ vi.mock("@/lib/firebase-admin", () => ({
 
 vi.mock("@/lib/admin-device", () => ({
   checkAdminDevice: mocks.checkAdminDevice,
+  createAdminLoginChallenge: mocks.createAdminLoginChallenge,
+  consumeAdminLoginChallenge: mocks.consumeAdminLoginChallenge,
+}));
+
+vi.mock("@/lib/admin-password", () => ({
+  verifyAdminPassword: mocks.verifyAdminPassword,
 }));
 
 import { POST as adminSessionPOST, DELETE as adminSessionDELETE } from "@/app/api/admin/session/route";
@@ -57,13 +66,19 @@ describe("server-side session security", () => {
     vi.clearAllMocks();
     mocks.adminConfigured = true;
     mocks.dbConfigured = true;
-    mocks.verifyIdToken.mockResolvedValue({ uid: "u1" });
+    mocks.verifyIdToken.mockResolvedValue({ uid: "u1", firebase: { sign_in_provider: "password" } });
+    mocks.verifyAdminPassword.mockResolvedValue(true);
     mocks.createSessionCookie.mockResolvedValue("signed-session-cookie");
     mocks.collection.mockImplementation((name: string) => ({
       doc: () => ({ get: name === "mosques" ? mocks.mosqueGet : mocks.userGet }),
     }));
     mocks.mosqueGet.mockResolvedValue({ exists: true, data: () => ({ zimmedarId: "u1" }) });
     mocks.checkAdminDevice.mockResolvedValue({ trusted: true });
+    mocks.createAdminLoginChallenge.mockResolvedValue({
+      verificationId: "a".repeat(48),
+      email: "admin@example.com",
+    });
+    mocks.consumeAdminLoginChallenge.mockResolvedValue(true);
   });
 
   it("fails closed when the Admin SDK is not configured", async () => {
@@ -93,17 +108,40 @@ describe("server-side session security", () => {
     expect(response.status).toBe(403);
   });
 
-  it("issues an HttpOnly admin cookie only for a verified Super Admin", async () => {
+  it("requires a fresh email verification before issuing a Super Admin cookie", async () => {
     mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
     const response = await adminSessionPOST(request({
       idToken: "test-id-token-1234567890",
       deviceId: "test-device-0000000000000000",
     }));
-    expect(response.status).toBe(200);
-    expect(mocks.checkAdminDevice).toHaveBeenCalledWith(expect.anything(), {
+    expect(response.status).toBe(403);
+    expect(mocks.createAdminLoginChallenge).toHaveBeenCalledWith(expect.anything(), {
       uid: "admin1",
       email: "admin@example.com",
       deviceId: "test-device-0000000000000000",
+    });
+    expect(await response.json()).toMatchObject({
+      deviceVerificationRequired: true,
+      emailVerificationRequired: true,
+      verificationId: "a".repeat(48),
+    });
+    expect(mocks.createSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it("issues an HttpOnly admin cookie after password and consumed email verification", async () => {
+    mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "test-device-0000000000000000",
+      loginChallengeId: "a".repeat(48),
+      confirmationPassword: "correct horse battery staple",
+    }));
+    expect(response.status).toBe(200);
+    expect(mocks.consumeAdminLoginChallenge).toHaveBeenCalledWith(expect.anything(), {
+      uid: "admin1",
+      email: "admin@example.com",
+      deviceId: "test-device-0000000000000000",
+      challenge: "a".repeat(48),
     });
     const cookie = response.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("mcm_admin_session=signed-session-cookie");
@@ -111,22 +149,37 @@ describe("server-side session security", () => {
     expect(cookie.toLowerCase()).toContain("samesite=lax");
   });
 
-  it("requires email verification before a new Super Admin device receives a cookie", async () => {
+  it("requires the password confirmation factor before consuming the email challenge", async () => {
     mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
-    mocks.checkAdminDevice.mockResolvedValue({
-      trusted: false,
-      verificationId: "a".repeat(48),
-      email: "admin@example.com",
-    });
+    mocks.verifyAdminPassword.mockResolvedValue(false);
     const response = await adminSessionPOST(request({
       idToken: "test-id-token-1234567890",
-      deviceId: "new-device-0000000000000000",
+      deviceId: "test-device-0000000000000000",
+      loginChallengeId: "a".repeat(48),
+      confirmationPassword: "wrong password",
     }));
     expect(response.status).toBe(403);
-    expect(await response.json()).toMatchObject({
-      deviceVerificationRequired: true,
-      verificationId: "a".repeat(48),
-    });
+    expect(await response.json()).toMatchObject({ passwordConfirmationRequired: true });
+    expect(mocks.verifyAdminPassword).toHaveBeenCalledWith(
+      "admin@example.com",
+      "wrong password",
+      "admin1",
+    );
+    expect(mocks.consumeAdminLoginChallenge).not.toHaveBeenCalled();
+    expect(mocks.createSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it("rejects an expired or already-used email challenge", async () => {
+    mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
+    mocks.consumeAdminLoginChallenge.mockResolvedValue(false);
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "test-device-0000000000000000",
+      loginChallengeId: "b".repeat(48),
+      confirmationPassword: "correct horse battery staple",
+    }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({ challengeExpired: true });
     expect(mocks.createSessionCookie).not.toHaveBeenCalled();
   });
 

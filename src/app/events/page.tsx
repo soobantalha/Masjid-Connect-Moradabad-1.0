@@ -30,7 +30,7 @@ export default async function EventsPage() {
     </section>
 
     <section id="city-events" className="mt-12 scroll-mt-28 sm:mt-16">
-      <SectionHeading eyebrow="Across Moradabad" title="City events" description="City-level programmes published only by Sooban Talha Technologies. These are not attached to an individual mosque." />
+      <SectionHeading eyebrow="Across Moradabad" title="City events" description="City-level programmes published by the Masjid Connect team. These are not attached to an individual mosque." />
       {globalEvents.length ? <div className="grid gap-4 md:grid-cols-2">{globalEvents.map((event) => <EventArticle key={event.id} event={event} organiser="Masjid Connect Moradabad" global />)}</div> : <EmptyState title="No city events yet" description="City-wide programmes will appear here when they are published." />}
     </section>
 

@@ -1,7 +1,7 @@
 export const SITE_CONTACT = {
-  company: "Sooban Talha Technologies",
-  developedBy: "Developed by Sooban Talha Technologies",
+  company: "Masjid Connect",
+  developedBy: "Built for the community",
   email: "soobantalhatechnologies@gmail.com",
-  website: "https://soobantalhatech.xyz",
-  websiteLabel: "soobantalhatech.xyz",
+  website: "https://masjidconnectmbd.vercel.app",
+  websiteLabel: "masjidconnectmbd.vercel.app",
 } as const;

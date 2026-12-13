@@ -116,8 +116,8 @@ export default function ZimmedarDashboard() {
         {notice && <div className={cn("mb-6 flex items-center gap-2 rounded-2xl border p-4 text-sm font-semibold", noticeError ? "border-rose-500/20 bg-rose-50 text-rose-900 dark:bg-rose-400/10 dark:text-rose-100" : "border-emerald-600/20 bg-emerald-50 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-100")}>{noticeError ? <CircleAlert size={17} /> : <CheckCircle2 size={17} />}{notice}</div>}
         {loadingContent ? <div className="flex min-h-[50vh] items-center justify-center"><LoaderCircle className="animate-spin text-emerald-800" /></div> : <>
           {tab === "overview" && <Overview timings={timings} events={events} logs={logs} setTab={setTab} mosqueName={mosqueName} displayName={displayName} />}
-          {tab === "mosque" && mosque && <MosqueProfileEditor mosque={mosque} onSaved={(updated, sheetsSynced) => { setMosque(updated); addLog("Mosque profile", "Public mosque details updated"); notify(sheetsSynced ? "Mosque profile saved, published and mirrored automatically to Google Sheets." : "Mosque profile saved and published; the Google Sheets mirror needs attention.", !sheetsSynced); }} />}
-          {tab === "timings" && <TimingEditor timings={timings} onSave={(next, sheetsSynced) => { setTimings(next); addLog("Prayer timings", "Azaan and Jamaat schedule updated"); notify(sheetsSynced ? "Prayer timings published and automatically saved to Google Sheets." : "Prayer timings published; the Google Sheets mirror needs attention.", !sheetsSynced); void loadContent(); }} />}
+          {tab === "mosque" && mosque && <MosqueProfileEditor mosque={mosque} onSaved={(updated) => { setMosque(updated); addLog("Mosque profile", "Public mosque details updated"); notify("Mosque profile saved and published."); }} />}
+          {tab === "timings" && <TimingEditor timings={timings} onSave={(next) => { setTimings(next); addLog("Prayer timings", "Azaan and Jamaat schedule updated"); notify("Prayer timings published successfully."); void loadContent(); }} />}
           {tab === "events" && <EventManager events={events} mosqueName={mosqueName} onCreate={(event) => { setEvents((current) => [event, ...current]); addLog("Mosque event", event.title); notify("Mosque event published on your mosque page and the events calendar."); }} onStatus={(id, status) => setEvents((current) => current.map((event) => event.id === id ? { ...event, status } : event))} />}
           {tab === "announcements" && <AnnouncementManager announcements={announcements} onCreate={(announcement) => { setAnnouncements((current) => [announcement, ...current]); addLog("Announcement", announcement.title); notify("Announcement published on your mosque page."); }} onStatus={(id, status) => setAnnouncements((current) => current.map((item) => item.id === id ? { ...item, status } : item))} />}
           {tab === "history" && <History logs={logs} />}
@@ -208,9 +208,7 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
       if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "The mosque profile could not be saved.");
       const sheetsSynced = result.sheetsSynced === true;
       onSaved(result.mosque, sheetsSynced);
-      setSaved(sheetsSynced
-        ? "Changes saved, published and mirrored automatically to the secure Google Sheet."
-        : "Changes saved and published. The Google Sheets mirror could not be confirmed; the Super Admin can check its connection.");
+      setSaved("Changes saved and published.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The mosque profile could not be saved.");
     } finally {
@@ -253,7 +251,7 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
       <aside className="space-y-5">
         <div className="solid-card rounded-[26px] p-6"><p className="eyebrow">Current public record</p><h2 className="mt-2 font-display text-xl font-bold">{mosque.name}</h2><p className="mt-3 flex gap-2 text-xs leading-5 text-slate-500"><MapPin size={14} className="mt-0.5 shrink-0 text-champagne-dark" />{mosque.address}, {mosque.locality}, {mosque.city}, {mosque.state} {mosque.postalCode}</p>{mosque.phone && <p className="mt-3 flex items-center gap-2 text-xs text-slate-500"><Phone size={13} />{mosque.phone}</p>}<div className="mt-4 flex flex-wrap gap-2">{mosque.facilities?.map((facility) => <span key={facility} className="pill">{facility}</span>)}</div></div>
         <div className="rounded-[26px] bg-emerald-950 p-6 text-white"><ShieldCheck size={20} className="text-champagne" /><h3 className="mt-3 font-display font-bold">Server-enforced isolation</h3><p className="mt-2 text-xs leading-6 text-white/55">The server uses your verified session’s mosque ID. It ignores any mosque ID sent by the browser, so another mosque’s profile cannot be edited.</p></div>
-        <div className="solid-card rounded-[26px] p-6"><Globe2 size={18} className="text-champagne-dark" /><h3 className="mt-3 font-display font-bold">Publication</h3><p className="mt-2 text-xs leading-6 text-slate-500">Saved details become visible on public surfaces after their short cache refresh and are mirrored automatically to the secure Google Sheet. A private audit entry records old and new values.</p></div>
+        <div className="solid-card rounded-[26px] p-6"><Globe2 size={18} className="text-champagne-dark" /><h3 className="mt-3 font-display font-bold">Publication</h3><p className="mt-2 text-xs leading-6 text-slate-500">Saved details become visible on public surfaces after their short cache refresh. A private audit entry records old and new values.</p></div>
       </aside>
     </form>
   </>;

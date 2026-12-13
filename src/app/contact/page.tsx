@@ -6,7 +6,7 @@ import { SITE_CONTACT } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: `Contact ${SITE_CONTACT.company} about Masjid Connect Moradabad, mosque verification, privacy and partnerships.`,
+  description: "Contact the Masjid Connect team about mosque verification, privacy, corrections and partnerships.",
   alternates: { canonical: "/contact" },
 };
 
@@ -26,7 +26,7 @@ export default function ContactPage() {
         <p className="mt-5 max-w-2xl text-[16px] leading-8 text-slate-500">Write to the team behind Masjid Connect. Please include the mosque name or public page link when your message concerns a listing, and never send passwords or private verification documents by email.</p>
         <div className="mt-7 flex flex-col gap-3 min-[430px]:flex-row">
           <a href={`mailto:${SITE_CONTACT.email}`} className="primary-button !min-h-[54px] !px-6"><Mail size={17} />Email the team</a>
-          <a href={SITE_CONTACT.website} target="_blank" rel="noreferrer" className="secondary-button !min-h-[54px] !px-6"><Globe2 size={17} />Visit our website<ArrowUpRight size={15} /></a>
+          <Link href="/about" className="secondary-button !min-h-[54px] !px-6"><Globe2 size={17} />About the network<ArrowUpRight size={15} /></Link>
         </div>
       </div>
       <div className="glass-card relative overflow-hidden rounded-[30px] p-7 sm:p-9">
@@ -34,11 +34,11 @@ export default function ContactPage() {
         <div className="relative">
           <BrandMark size={72} />
           <p className="eyebrow mt-6">The team behind the product</p>
-          <h2 className="mt-2 font-display text-[27px] font-bold leading-tight tracking-[-.035em]">{SITE_CONTACT.company}</h2>
+          <h2 className="mt-2 font-display text-[27px] font-bold leading-tight tracking-[-.035em]">The Masjid Connect team</h2>
           <p className="mt-3 text-[15px] leading-7 text-slate-500">Masjid Connect Moradabad is designed and developed with a focus on trustworthy local information, respectful privacy and accessible community technology.</p>
           <div className="mt-6 space-y-2.5 border-t pt-5">
             <a href={`mailto:${SITE_CONTACT.email}`} className="flex min-h-11 items-center gap-3 break-all text-[14px] font-semibold text-emerald-800 hover:text-emerald-950 dark:text-champagne"><Mail size={17} className="shrink-0" />{SITE_CONTACT.email}</a>
-            <a href={SITE_CONTACT.website} target="_blank" rel="noreferrer" className="flex min-h-11 items-center gap-3 break-all text-[14px] font-semibold text-emerald-800 hover:text-emerald-950 dark:text-champagne"><Globe2 size={17} className="shrink-0" />{SITE_CONTACT.websiteLabel}<ArrowUpRight size={14} /></a>
+            <Link href="/about" className="flex min-h-11 items-center gap-3 break-all text-[14px] font-semibold text-emerald-800 hover:text-emerald-950 dark:text-champagne"><Globe2 size={17} className="shrink-0" />About the network<ArrowUpRight size={14} /></Link>
           </div>
         </div>
       </div>
@@ -67,6 +67,6 @@ export default function ContactPage() {
       </div>
     </section>
 
-    <p className="mt-10 text-center text-[13px] font-medium text-slate-400">{SITE_CONTACT.developedBy}</p>
+    <p className="mt-10 text-center text-[13px] font-medium text-slate-400">Masjid Connect Moradabad · Built for the community</p>
   </div>;
 }

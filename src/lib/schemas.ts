@@ -88,10 +88,18 @@ export const visitorProfileSchema = z.object({
   name: z.string().trim().min(2).max(80),
   preferredMosqueId: z.string().trim().min(3).max(128).optional(),
   preferredMosqueName: z.string().trim().min(2).max(180).optional(),
-  locale: z.enum(["en", "ar"]).default("en"),
-  // Kept optional for older installed clients. New clients send the profile
-  // directly to Sheets without an extra reporting-consent step.
+  locale: z.enum(["en", "ur", "ar"]).default("en"),
+  // Kept optional for older installed clients.
   consentToSheets: z.literal(true).optional(),
+}).strict();
+
+export const visitorActivitySchema = z.object({
+  id: z.string().trim().regex(/^[a-zA-Z0-9-]{12,80}$/),
+  tab: z.string().trim().min(1).max(80),
+  newSession: z.boolean().optional().default(false),
+  tabCounts: z.record(z.number().int().min(0).max(100000)).optional(),
+  mosqueId: z.string().trim().min(3).max(128).optional(),
+  mosqueName: z.string().trim().min(2).max(180).optional(),
 }).strict();
 
 export const visitorProfileDeleteSchema = z.object({
@@ -102,6 +110,8 @@ export const idTokenSchema = z.string().min(20).max(16_384);
 export const sessionRequestSchema = z.object({
   idToken: idTokenSchema,
   deviceId: z.string().trim().min(16).max(128).optional(),
+  confirmationPassword: z.string().min(1).max(256).optional(),
+  loginChallengeId: z.string().trim().regex(/^[a-f0-9]{48}$/).optional(),
 }).strict();
 
 export const adminDeviceChallengeSchema = z.object({

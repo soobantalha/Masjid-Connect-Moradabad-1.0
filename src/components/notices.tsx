@@ -19,7 +19,7 @@ export function EnvironmentNotice({ compact = false }: { compact?: boolean }) {
 }
 
 export function PrivacyNote() {
-  return <div className="flex items-start gap-3.5 rounded-[20px] border bg-emerald-950/[.025] p-4 text-[14px] leading-6 text-slate-500 dark:bg-white/[.025]"><ShieldCheck size={19} className="mt-0.5 shrink-0 text-emerald-700 dark:text-champagne" /><p>No password or visitor account is needed. Your name and favourite mosque are stored in a restricted Google Sheet; language and appearance choices stay on this device. Nothing is sold or used for an advertising profile.</p></div>;
+  return <div className="flex items-start gap-3.5 rounded-[20px] border bg-emerald-950/[.025] p-4 text-[14px] leading-6 text-slate-500 dark:bg-white/[.025]"><ShieldCheck size={19} className="mt-0.5 shrink-0 text-emerald-700 dark:text-champagne" /><p>No password or visitor account is needed. Your name and favourite mosque help personalise this service and are never shown publicly. Theme and text-size choices stay on this device. Nothing is sold or used for an advertising profile.</p></div>;
 }
 
 export function SectionHeading({ eyebrow, title, description, action }: { eyebrow?: string; title: string; description?: string; action?: React.ReactNode }) {

@@ -1,7 +1,6 @@
 # Masjid Connect Moradabad — Brand Guidelines
 
 **Product:** Masjid Connect Moradabad  
-**Company:** Sooban Talha Technologies  
 **Tagline:** Connecting Mosques. Connecting Communities.  
 **Version:** 1.0 · December 2026
 
@@ -44,7 +43,6 @@ Gold is an accent, not a body-text colour on white. Use Deep Emerald for primary
 
 - **English display:** Manrope or a high-quality system sans, 650–750 weight.
 - **English UI/body:** Inter or system sans, 400–600 weight.
-- **Hindi:** Noto Sans Devanagari, with system sans fallback.
 - **Urdu:** Noto Nastaliq Urdu for display and Noto Naskh Arabic for dense UI; use `dir="rtl"` and allow additional line height.
 - Use tabular numerals for prayer times and countdowns.
 

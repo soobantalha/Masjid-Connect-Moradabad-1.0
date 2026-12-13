@@ -1,10 +1,21 @@
 # Development Progress — Masjid Connect Moradabad V1.0
 
 **Product:** Masjid Connect Moradabad  
-**Company:** Sooban Talha Technologies  
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 
 > The first revision section below is the current architecture and verification state. Older sections are retained as historical implementation/deployment notes; where they describe optional visitor profiles or approval-before-Sheets writes, the newer section supersedes them.
+
+
+## Direct-Sheets visitor repair and premium workbook (2026-12-13)
+
+- Fixed the visitor-profile write payload: trusted hyperlinks are serialized as plain `USER_ENTERED` strings, never `{ formula: ... }` structs. Raw visitor-controlled formula text is still neutralized, including text beginning with `=HYPERLINK(`.
+- Visitor name/favourite/locale writes now preserve visit count, last visit, most-opened tab, last viewed mosque and tab summary during reconciliation. Changing a favourite mosque no longer retains the previous mosque's name; the server can resolve the new name from the master mosque directory.
+- Visitor-facing screens no longer expose Sheets/synchronization health. Public registration responses also omit integration status; sync details remain in authorised admin/manager surfaces and in the privacy-policy storage disclosure.
+- Added `google-apps-script/Code.gs` for the new workbook: professional canonical datasets plus live `Visitors & Users`, `Masjids` and `Manager Directory` views, KPI cards, native charts, visitor/manager/activity reports, navigation and a protected layout marker that server reconciliation does not overwrite.
+- Added `/api/admin/sheets/insights`, a Super-Admin-only dashboard source that reads visitors, managers and mosques directly from Google Sheets rather than Firestore.
+- Super Admin continues to require password sign-in plus a fresh email challenge for every session and a second server-side password confirmation before the HttpOnly cookie is issued.
+- Branding assets no longer carry company-brand text; the About page contains the requested founder message from **Sooban Talha**.
+- Validation: TypeScript, targeted Sheets/auth/registration tests, and the production Next.js build passed. Live workbook writes, email delivery, deployed auth and external integrations still require owner credentials and device/browser verification.
 
 ## Current status
 
@@ -31,7 +42,7 @@ External integrations are not operational until the owner configures and deploys
 ### Implemented and checked in source
 
 - **Canonical/SEO correctness:** `robots.txt` now advertises the canonical host and sitemap, while admin, manager, legacy manager, API, settings and offline routes remain excluded. Production canonical/sitemap URLs can no longer fall back to `localhost`: the app prefers `NEXT_PUBLIC_SITE_URL`, then Vercel's production/deployment host, then the existing production domain. `/ramzan` and `/contact` are in the sitemap with practical frequencies/priorities, and private routes keep `noindex` headers.
-- **Public branding and support:** About and Contact use **soobantalhatechnologies@gmail.com**, **Developed by Sooban Talha Technologies**, and **https://soobantalhatech.xyz**. Shared contact constants keep the footer, About and Contact consistent. The About privacy wording now accurately describes the restricted visitor Sheet.
+- **Public branding and support:** About and Contact use **soobantalhatechnologies@gmail.com**, **Built for the community**, and **https://soobantalhatech.xyz**. Shared contact constants keep the footer, About and Contact consistent. The About privacy wording now accurately describes the restricted visitor Sheet.
 - **Ramzan & Eid experience:** added the polished responsive `/ramzan` page, navigation/footer/mobile-dock/command-palette entries, metadata and sitemap entry. It includes a clearly labelled expected-date countdown, Sehri/Iftar/Taraweeh/Eid coming-soon features, an expected Ramzan timeline, an Eid namaz guide, Arabic calligraphy, moon-sighting caveats and links to existing verified services. Dates are planning estimates, not religious announcements.
 - **Google Maps assistance:** manager registration, manager mosque editing and Super Admin mosque editing use the same location assistant. It explains how to share a Maps pin, accepts share links/coordinates, detects coordinates from full Maps URLs, offers a current-location capture with accuracy and permission handling, and provides a direction-pin preview. Map links are mirrored into the private Sheets records.
 - **Timetable removal and persistent manual times:** no monthly-timetable UI remains. A verified manual publication is the persistent base schedule for future dates; Fajr, Sunrise, Dhuhr, Asr and Isha are not recalculated. **Maghrib is the explicit exception:** it is recalculated daily for Moradabad and its valid published Jamaat offset is preserved. Super Admin controls expose enable/pause, Jamaat-offset behaviour and a −15…+15 minute local adjustment with server validation and audit records.
