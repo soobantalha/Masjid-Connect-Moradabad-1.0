@@ -6,6 +6,14 @@
 > The first revision section below is the current architecture and verification state. Older sections are retained as historical implementation/deployment notes; where they describe optional visitor profiles or approval-before-Sheets writes, the newer section supersedes them.
 
 
+## Email-link loop, Next Event overflow, OVT label and first-time demo repair (2026-12-09)
+
+- Fixed the “A normal password sign-in cannot complete this step” loop reported after opening the secure email link. The verify page now sends Firebase’s one-time `oobCode` to a new same-origin server route, exchanges it with Identity Toolkit, verifies the resulting `emailLink` token and only then marks the login challenge verified. A stale password session in another tab can no longer supply the wrong provider. The password factor and single-use challenge rules remain server-enforced.
+- Removed the visible **OVT** label from public/admin/manager copy; official public contact content and its private/public separation are unchanged. Internal API field names remain backward-compatible.
+- Rebuilt the Next Event card’s responsive layout: mobile stacks the prayer details and live countdown, long Moradabad/location text wraps, the timer has a stable tabular layout, and “Time remaining” is localized. Bumped the service-worker shell cache to `mcm-shell-v4`.
+- Guided demos no longer sit permanently on the home page. They appear once after the first visitor welcome and can be replayed from **Settings → Guided demos**; the manager dashboard’s demo shortcut opens the same tour.
+- Verification: TypeScript and **115 tests across 25 files** pass, production build passes, and real-production Chromium checks cover the new responsive card and demo flow. Live Firebase inbox/delivery and the owner’s deployed browser session still require the deployed environment.
+
 ## Super Admin email verification and responsive sign-in repair (2026-12-09)
 
 - The owner account now gets a clear recovery path when Firebase reports `emailVerified: false`: `/api/admin/session` returns `accountEmailVerificationRequired`, and `/admin/login` offers **Send account verification email** instead of stopping at a generic verified-account error. After that account-level verification, the separate per-session email-link challenge is sent.
@@ -16,7 +24,7 @@
 ## Founder, public-contact and high-contrast public UI (2026-12-13)
 
 - Rebuilt the About founder section around **Sooban Talha, Founder of Sooban Talha Technologies**, with a clearer personal message, three operating principles and a link to the company. The public wording keeps Azaan/Jamaat, calculated/verified and public/private distinctions explicit.
-- Mosque cards now use a high-contrast emerald/champagne header, monogram, verification badge, clear locality, prominent official public contact and full-width actions. Mosque detail pages always explain the official public contact (OVT) area; when no public number is published they say so instead of exposing private manager/verification numbers.
+- Mosque cards now use a high-contrast emerald/champagne header, monogram, verification badge, clear locality, prominent official public contact and full-width actions. Mosque detail pages always explain the official public contact area; when no public number is published they say so instead of exposing private manager/verification numbers.
 - The home **Next Event** now explicitly names Moradabad Namaz and shows the next obligatory Namaz start time (Sunrise excluded). The former Azaan/Jamaat-style quick card is the latest city event and is absent when no current/upcoming city event exists. Added a practical public-contact announcement-style card and linked the user/manager guided demos to their real screens.
 - Daily Schedule continues to resolve the visitor’s saved favourite first, then falls back to the highest-ranked valid mosque-published/complete/recent schedule. Settings no longer presents a failing push button when no VAPID key is deployed.
 - Apps Script setup now creates/unhides all 24 workbook tabs, formats them, sets `Asia/Kolkata`, converts legacy ISO timestamps to IST and reports the resulting tab count. `verifyMasjidConnectWorkbook()` and **Normalise timestamps to IST** are available from the workbook menu.

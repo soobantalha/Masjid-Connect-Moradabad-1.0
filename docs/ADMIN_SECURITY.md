@@ -7,6 +7,8 @@ The Super Admin workspace uses two independent factors for every session:
 
 A previously verified Firebase account is not enough for factor 2. The server accepts only an ID token whose `firebase.sign_in_provider` is `emailLink`, then binds a short-lived, single-use challenge to the verified account and email. The password is verified again on the server before an HttpOnly admin cookie is issued. A challenge expires after 30 minutes and cannot be replayed.
 
+The email-link page now sends Firebase’s one-time `oobCode` to a same-origin server route, which exchanges it with Firebase Identity Toolkit and verifies the resulting `emailLink` ID token. This is deliberately independent of the browser’s current Firebase user: a password session left open in another tab can no longer supply the wrong provider and trap the administrator in a password/email loop.
+
 ## Required Firebase setup
 
 1. In **Firebase Console → Authentication → Sign-in method**, enable **Email/Password** and enable **Email link (passwordless sign-in)** for the same provider.
@@ -25,6 +27,7 @@ The second factor is a **secure email link**, not a numeric code. The browser se
 2. In **Authentication → Sign-in method → Email/Password**, confirm both **Email/Password** and **Email link (passwordless sign-in)** are enabled.
 3. In **Authentication → Settings → Authorized domains**, add the exact production domain. Also add each Vercel preview domain that will be used for testing. The email link returns to the origin that started sign-in.
 4. Check spam/junk, mailbox filtering and Firebase Authentication email quota. Use **Resend verification email** after correcting a Firebase setting.
-5. Check `NEXT_PUBLIC_FIREBASE_*` values in Vercel and redeploy after changes. A stale or missing `NEXT_PUBLIC_FIREBASE_API_KEY` or wrong auth domain prevents delivery.
+5. Check `NEXT_PUBLIC_FIREBASE_*` values in Vercel and redeploy after changes. A stale or missing `NEXT_PUBLIC_FIREBASE_API_KEY` or wrong auth domain prevents delivery. The server-side email-link code exchange also uses this web API key, so it must be valid for Identity Toolkit.
+6. If the screen previously said **“A normal password sign-in cannot complete this step”**, open a **new** email link after redeploying. The browser now exchanges the link’s one-time code server-side, avoiding the stale password-session/provider conflict.
 
 The login page now surfaces actionable Firebase configuration errors instead of silently leaving the administrator at a dead end. `Send account verification email` fixes the owner's unverified account; `Resend verification email` retries the separate per-session email-link challenge. Actual inbox delivery still requires the owner's Firebase project configuration and cannot be verified from source code alone.

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, Check, Globe2, LoaderCircle, Moon, RefreshCw, Save, ShieldCheck, Smartphone, Sun, Trash2, UserRound } from "lucide-react";
+import { Bell, Check, Globe2, LoaderCircle, Moon, RefreshCw, Save, ShieldCheck, Smartphone, Sparkles, Sun, Trash2, UserRound } from "lucide-react";
 import { usePreferences } from "@/lib/preferences";
 import { LANGUAGE_OPTIONS, t } from "@/lib/i18n";
 import type { Mosque } from "@/lib/types";
@@ -160,6 +160,12 @@ export default function VisitorSettingsClient({ mosques }: { mosques: Mosque[] }
           <div className="mt-5 grid grid-cols-2 gap-2.5">{languages.map((language) => <button key={language.id} onClick={() => updatePreferences({ locale: language.id })} className={cn("relative min-h-[74px] rounded-[18px] border px-4 py-3 text-left transition", preferences.locale === language.id ? "border-champagne bg-champagne/12" : "bg-white/45 dark:bg-white/[.025]")}><span className="block text-[16px] font-bold">{language.label}</span><span className="mt-0.5 block text-[12px] text-slate-500">{language.native}</span>{preferences.locale === language.id && <Check size={17} className="absolute right-3 top-3 text-champagne-dark" />}</button>)}</div>
           <div className="mt-5 grid grid-cols-2 gap-2.5"><button onClick={() => updatePreferences({ textScale: "normal" })} className={cn("min-h-[64px] rounded-[18px] border px-4 py-3 text-left", preferences.textScale === "normal" ? "border-champagne bg-champagne/12" : "bg-white/45 dark:bg-white/[.025]")}><span className="block text-[15px] font-bold">Standard text</span><span className="mt-0.5 block text-[12px] text-slate-500">Comfortable default</span></button><button onClick={() => updatePreferences({ textScale: "large" })} className={cn("min-h-[64px] rounded-[18px] border px-4 py-3 text-left", preferences.textScale === "large" ? "border-champagne bg-champagne/12" : "bg-white/45 dark:bg-white/[.025]")}><span className="block text-[17px] font-bold">Large text</span><span className="mt-0.5 block text-[12px] text-slate-500">Easier to read</span></button></div>
           <div className="mt-4 grid grid-cols-3 gap-2.5">{(["light", "dark", "system"] as const).map((theme) => <button key={theme} onClick={() => updatePreferences({ theme })} className={cn("flex min-h-[52px] items-center justify-center gap-2 rounded-[16px] border px-2 text-[14px] font-semibold capitalize", preferences.theme === theme ? "border-emerald-950 bg-emerald-950 text-white dark:border-champagne dark:bg-champagne dark:text-emerald-950" : "text-slate-500")}>{theme === "dark" ? <Moon size={16} /> : theme === "light" ? <Sun size={16} /> : <Smartphone size={16} />}{theme}</button>)}</div>
+        </section>
+
+        <section id="guided-demo" className="solid-card scroll-mt-24 rounded-[26px] p-5 sm:p-6">
+          <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-[15px] bg-champagne/15 text-champagne-dark dark:text-champagne"><Sparkles size={20} /></span><h2 className="font-display text-[21px] font-bold tracking-[-.025em]">Guided demos</h2></div>
+          <p className="mt-4 text-[14px] leading-6 text-slate-500">Replay the visitor and Mosque Manager walkthrough whenever you need it. The tour appears automatically once after your first welcome.</p>
+          <button type="button" onClick={() => window.dispatchEvent(new Event("mcm:open-demo"))} className="primary-button mt-5 w-full">Open guided demo<Sparkles size={16} /></button>
         </section>
 
         <section className="solid-card rounded-[26px] p-5 sm:p-6">

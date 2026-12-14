@@ -9,7 +9,6 @@ import { Logo } from "@/components/logo";
 import { auth, isFirebaseConfigured } from "@/lib/firebase";
 import { adminDeviceId } from "@/lib/admin-device-client";
 import {
-  completeAdminEmailLink,
   isAdminEmailSignInLink,
   pendingAdminEmailLink,
 } from "@/lib/auth-client";
@@ -33,15 +32,22 @@ export default function AdminDeviceVerificationPage() {
     if (!/^[a-f0-9]{48}$/.test(loginChallenge)) {
       throw new Error("The verification link is missing a valid sign-in challenge.");
     }
+    // Firebase's email-link redirect carries a one-time oobCode. Exchange it
+    // on the server instead of relying on whichever Firebase user happens to
+    // be signed in in this browser (a password tab may still be open).
+    const oobCode = new URL(url).searchParams.get("oobCode") ?? "";
+    if (oobCode.length < 16) {
+      throw new Error("This email link is missing its one-time security code. Return to admin sign-in and request a fresh email.");
+    }
     setState("verifying");
     setMessage("Verifying your mailbox and securing this sign-in…");
-    const user = await completeAdminEmailLink(address, url);
-    const response = await fetch("/api/admin/device/verify", {
+    const response = await fetch("/api/admin/device/verify-link", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        idToken: await user.getIdToken(true),
+        email: address.trim(),
+        oobCode,
         challenge: loginChallenge,
         deviceId: adminDeviceId(),
       }),
@@ -50,7 +56,10 @@ export default function AdminDeviceVerificationPage() {
     if (!response.ok) {
       throw new Error(typeof result.error === "string" ? result.error : "This email link could not be verified.");
     }
-    setEmail(user.email ?? address);
+    // The password step must start cleanly; a previous password session in
+    // this browser is not the email-link proof and must not be reused.
+    await signOut(auth).catch(() => undefined);
+    setEmail(typeof result.email === "string" && result.email ? result.email : address.trim());
     setPassword("");
     setState("password");
     setMessage("Your mailbox is verified. Enter your administrator password to complete the second factor and open the secure workspace.");

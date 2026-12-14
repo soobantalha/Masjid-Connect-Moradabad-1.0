@@ -4,7 +4,6 @@ import { getAnnouncements, getGlobalEvents, getMosques, getSchedule } from "@/li
 import { EnvironmentNotice, SectionHeading } from "@/components/notices";
 import { NextPrayerCard, QuickActions } from "@/components/prayer";
 import { PersonalizedPrayerSchedule } from "@/components/personalized-prayer";
-import { DemoGuide } from "@/components/demo-guide";
 import { MosqueCard } from "@/components/mosque-card";
 import { InstallPrompt } from "@/components/install-prompt";
 import { AdSlot } from "@/components/ad-slot";
@@ -93,7 +92,7 @@ export default async function MainAppPage() {
             <span className="flex items-center gap-1.5"><BadgeCheck size={15} className="text-emerald-700 dark:text-champagne" />Manually verified managers</span>
             <span className="flex items-center gap-1.5"><Clock3 size={15} className="text-emerald-700 dark:text-champagne" />Azaan & Jamaat kept separate</span>
             <span className="flex items-center gap-1.5"><ShieldCheck size={15} className="text-emerald-700 dark:text-champagne" />No visitor account</span>
-            <Link href="#demo" className="flex items-center gap-1.5 font-bold text-emerald-800 underline decoration-champagne decoration-2 underline-offset-4 dark:text-champagne">Take the 2-minute demo<ArrowRight size={14} /></Link>
+            <button type="button" onClick={() => window.dispatchEvent(new Event("mcm:open-demo"))} className="flex min-h-11 items-center gap-1.5 font-bold text-emerald-800 underline decoration-champagne decoration-2 underline-offset-4 dark:text-champagne">Take the 2-minute demo<ArrowRight size={14} /></button>
           </div>
         </div>
       </section>
@@ -164,7 +163,6 @@ export default async function MainAppPage() {
         </div>
       </section>
 
-      <DemoGuide />
 
       {(cityAnnouncements.length > 0 || announcements.length > 0) && <section id="announcements" className="page-shell mt-14 scroll-mt-24 sm:mt-20">
         <SectionHeading eyebrow="Verified updates" title="Announcements" description="Mosque notices and city-wide updates, with their real publication status." />

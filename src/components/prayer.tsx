@@ -59,22 +59,22 @@ export function NextPrayerCard({
           </div>}
         </div>
 
-        {next ? <div className={cn("mt-7", compact ? "" : "sm:mt-8")}>
-          <div className="flex items-end justify-between gap-4">
+        {next ? <div className={cn("mt-7 min-w-0", compact ? "" : "sm:mt-8")}>
+          <div className="grid min-w-0 gap-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end sm:gap-4">
             <div className="min-w-0">
               <p className="text-[12px] font-semibold uppercase tracking-[.12em] text-white/65">{cityMode ? `Next Namaz start time · ${nextDayLabel}` : next.isJamaat ? t(preferences.locale, "jamaat") : t(preferences.locale, "azaan")}</p>
               <h2 className={cn("mt-1 font-display font-bold leading-none tracking-[-.05em]", compact ? "text-[34px]" : "text-[42px] sm:text-[52px]")}>{PRAYER_LABELS[next.name][preferences.locale]}</h2>
               <p className="mt-3 text-[18px] font-bold tabular-nums text-champagne">{displayClock(next.isJamaat ? timings[next.name].jamaat : timings[next.name].azaan)}</p>
-              {cityMode && <p className="mt-1 text-[12px] font-medium text-white/60">Namaz start · {locationLabel ?? "Moradabad"} · calculated Azaan</p>}
+              {cityMode && <p className="mt-2 max-w-full break-words text-[12px] font-medium leading-5 text-white/60">Namaz start · {locationLabel ?? "Moradabad"} · calculated Azaan</p>}
             </div>
-            <div className="shrink-0 text-right">
-              <div className={cn("font-display font-semibold tabular-nums tracking-[-.05em]", compact ? "text-[24px]" : "text-[29px] sm:text-[38px]")}>{formatCountdown(next.at.getTime() - now.getTime())}</div>
-              <div className="mt-1.5 text-[11px] font-medium uppercase tracking-[.12em] text-white/45">remaining</div>
+            <div className="min-w-0 rounded-[18px] border border-white/10 bg-white/[.065] px-4 py-3 sm:border-0 sm:bg-transparent sm:p-0 sm:text-right">
+              <div className={cn("whitespace-nowrap font-display font-semibold leading-none tabular-nums tracking-[-.045em] text-champagne", compact ? "text-[26px]" : "text-[32px] sm:text-[38px]")} role="timer" aria-live="off">{formatCountdown(next.at.getTime() - now.getTime())}</div>
+              <div className="mt-2 text-[10px] font-bold uppercase tracking-[.16em] text-white/50">Time remaining</div>
             </div>
           </div>
-          <div className="mt-6 flex items-center gap-3 border-t border-white/10 pt-4 text-[12px] text-white/55">
-            <Clock3 size={14} className="text-champagne" />
-            <span>{cityMode ? `Start time shown above · ${nextDayLabel} · ${locationLabel ?? "Moradabad"}` : "Live countdown · updates every second"}</span>
+          <div className="mt-6 flex min-w-0 items-start gap-3 border-t border-white/10 pt-4 text-[12px] leading-5 text-white/55">
+            <Clock3 size={14} className="mt-0.5 shrink-0 text-champagne" />
+            <span className="min-w-0 break-words">{cityMode ? `Start time shown above · ${nextDayLabel} · ${locationLabel ?? "Moradabad"}` : "Live countdown · updates every second"}</span>
           </div>
         </div> : <div className="mt-8"><h2 className="font-display text-[28px] font-bold">No Jamaat published</h2><p className="mt-2 max-w-sm text-[14px] leading-6 text-white/60">This mosque has not published congregation times yet. Switch to Next Namaz or Azaan for its available schedule.</p></div>}
       </div>

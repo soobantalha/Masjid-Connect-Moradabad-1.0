@@ -149,7 +149,7 @@ export function VisitorWelcome() {
           <h3 className="mt-5 font-display text-[26px] font-bold tracking-[-.035em]">Welcome, {name.trim()}.</h3>
           <p className="mx-auto mt-3 max-w-md text-[15px] leading-7 text-slate-500">{savedMessage}</p>
           {error && <p className="mt-3 text-[13px] text-amber-700">{error}</p>}
-          <button onClick={() => setOpen(false)} className="primary-button mt-6 w-full">Continue<ArrowRight size={17} /></button>
+          <button onClick={() => { setOpen(false); window.dispatchEvent(new Event("mcm:visitor-welcome-closed")); }} className="primary-button mt-6 w-full">Continue<ArrowRight size={17} /></button>
         </div> : <form onSubmit={save}>
           <label><span className="label">Your name *</span><input value={name} onChange={(event) => { setName(event.target.value); setError(""); }} className="field" minLength={2} maxLength={80} autoComplete="name" placeholder="e.g. Ahmed Khan" required autoFocus /></label>
           <label className="mt-5 block"><span className="label">Favourite mosque <span className="font-normal text-slate-400">(optional)</span></span><span className="relative block"><MapPin className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} /><select value={mosqueId} onChange={(event) => setMosqueId(event.target.value)} className="field !pl-12"><option value="">Choose a verified mosque</option>{mosques.map((mosque) => <option key={mosque.id} value={mosque.id}>{mosque.name} · {mosque.locality}</option>)}</select></span></label>

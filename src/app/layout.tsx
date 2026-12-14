@@ -7,6 +7,7 @@ import { ServiceWorkerRegistration } from "@/components/service-worker";
 import { VisitorAnalytics } from "@/components/visitor-analytics";
 import { ConsentBanner } from "@/components/consent-banner";
 import { VisitorWelcome } from "@/components/visitor-welcome";
+import { DemoExperience } from "@/components/demo-experience";
 import { LocaleRuntime } from "@/components/locale-runtime";
 import { CommandPalette } from "@/components/command-palette";
 import { MobileDock } from "@/components/mobile-dock";
@@ -101,6 +102,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           <VisitorAnalytics />
           <ConsentBanner />
           <VisitorWelcome />
+          <DemoExperience />
           <LocaleRuntime />
         </PreferencesProvider>
       </body>

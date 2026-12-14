@@ -1,23 +1,26 @@
-MASJID CONNECT — SUPER ADMIN EMAIL + LOGIN OVERFLOW FIX
+MASJID CONNECT — EMAIL-LINK LOOP + PREMIUM UI FIX
 Built: 2026-12-09
 
 This is the NEW package. Do not use an older ZIP downloaded earlier.
 
 New in this package:
-- Fixed the Super Admin unverified-account dead end: an actionable
-  "Send account verification email" step now appears when Firebase requires it.
-- Email-link send failures now show actionable Firebase configuration errors
-  and a "Resend verification email" action.
-- Added guidance for email-link provider, authorised-domain, API-key, quota,
-  dynamic-link-domain and expired/used-link failures.
-- Fixed mobile/desktop login and email-verification layout overflow, including
-  long email addresses, errors, notices and the email challenge.
-- Preserved all Noor / OVT / IST features from the 2026-12-13 package:
-  founder message, premium mosque cards, OVT public contact, favourite-first
-  schedule, Moradabad next Namaz, latest city event, demos and 24-tab IST
-  Apps Script setup.
+- Fixed the Super Admin "normal password sign-in cannot complete this step"
+  loop. The email link's one-time oobCode is now exchanged on the server,
+  independent of any stale password session in the browser.
+- Removed the visible OVT word. The mosque's official public contact remains,
+  with private manager/verification numbers still hidden.
+- Rebuilt the Next Event / Moradabad Namaz card for mobile: prayer details and
+  live countdown stack cleanly, long text wraps, and the timer updates every
+  second without horizontal overflow.
+- Guided demos now appear once after the first visitor welcome. Replay them
+  anytime from Settings → Guided demos. The manager dashboard demo shortcut
+  opens the same tour.
+- Premium responsive demo sheet, localized "Time remaining", and service
+  worker shell cache v4.
+- Preserved all previous founder, mosque-card, official-contact, schedule,
+  event, demo and 24-tab IST Apps Script features.
 
-Verification: TypeScript passed; 111 tests passed; production build passed.
-Chromium auth layout checks passed at 320, 360, 375, 390, 430, 768 and 1280px.
+Verification: TypeScript passed; 115 tests passed; production build passed.
+Chromium checks passed at 320, 360, 375, 390, 430, 768 and 1280px.
 Live Vercel deployment, live Firebase email delivery and live Google Sheets
 reconciliation are NOT included and require owner credentials.

@@ -24,7 +24,7 @@ export function DemoGuide({ compact = false }: { compact?: boolean }) {
         title="Two guided demos, one connected community"
         description="See the complete journey for a visitor and a Mosque Manager — no account is needed to explore the user demo."
       />}
-      <div className={compact ? "grid gap-5" : "grid gap-5 lg:grid-cols-2"}>
+      <div className={compact ? "grid gap-5 md:grid-cols-2" : "grid gap-5 lg:grid-cols-2"}>
         <DemoCard
           role="For users"
           title="Your daily mosque companion"

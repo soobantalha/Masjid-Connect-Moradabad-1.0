@@ -1,4 +1,4 @@
-const CACHE = "mcm-shell-v3";
+const CACHE = "mcm-shell-v4";
 const APP_SHELL = ["/", "/mosques", "/events", "/offline", "/brand/mcm-icon-192.png", "/brand/mcm-icon-512.png", "/brand/mcm-icon.svg"];
 
 self.addEventListener("install", (event) => {

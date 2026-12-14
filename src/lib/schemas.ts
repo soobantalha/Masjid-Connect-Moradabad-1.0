@@ -124,6 +124,13 @@ export const adminDeviceChallengeSchema = z.object({
   deviceId: z.string().trim().min(16).max(128),
 }).strict();
 
+export const adminEmailLinkVerificationSchema = z.object({
+  email: z.string().trim().email().max(254),
+  oobCode: z.string().trim().min(16).max(1024),
+  challenge: z.string().trim().regex(/^[a-f0-9]{48}$/),
+  deviceId: z.string().trim().min(16).max(128),
+}).strict();
+
 export type SessionRequest = z.infer<typeof sessionRequestSchema>;
 
 export const zimmedarAdminActionSchema = z.discriminatedUnion("action", [

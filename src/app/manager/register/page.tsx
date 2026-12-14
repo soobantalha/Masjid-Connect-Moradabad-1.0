@@ -101,7 +101,7 @@ export default function ZimmedarRegistration() {
     if (form.googleMapsUrl.trim() && !isGoogleMapsLink(form.googleMapsUrl)) return "Use a valid HTTPS Google Maps share link for the mosque location.";
     if ((form.latitude.trim() && !form.longitude.trim()) || (!form.latitude.trim() && form.longitude.trim())) return "Enter both latitude and longitude, or leave both empty.";
     if (form.latitude.trim() && form.longitude.trim() && !isValidCoordinates(Number(form.latitude), Number(form.longitude))) return "Enter valid mosque coordinates.";
-    for (const [label, value] of [["OVT public mosque contact", form.publicContactPhone]] as const) {
+    for (const [label, value] of [["Official public mosque contact", form.publicContactPhone]] as const) {
       if (value.trim() && !/^[+\d][\d\s()+/-]{6,29}$/.test(value.trim())) return `Enter a valid ${label.toLowerCase()} number or leave it blank.`;
     }
     if (form.applicantRole.trim().length < 2) return "Select who is submitting this request.";
@@ -261,11 +261,11 @@ export default function ZimmedarRegistration() {
             <Field label="Position in mosque" value={form.position} onChange={(v) => update("position", v)} placeholder="Optional — e.g. Committee secretary" />
             <Field label="Private mosque official contact" value={form.officialPhone} onChange={(v) => update("officialPhone", v)} inputMode="tel" placeholder="Optional — used only for verification" />
             <div className="sm:col-span-2 rounded-2xl border border-champagne/35 bg-champagne/[.08] p-4 dark:bg-champagne/[.05]">
-              <p className="text-[15px] font-bold">Official public contact (OVT)</p>
+              <p className="text-[15px] font-bold">Official public contact</p>
               <p className="mt-1 text-[13px] leading-6 text-slate-500">Add one <strong>public contact person</strong> — for example the Imam, Muazzin or mosque office — so visitors and people outside Moradabad can contact the mosque. Leave private personal numbers blank.</p>
               <div className="mt-4 grid gap-5 sm:grid-cols-2">
-                <Field label="OVT contact person (Imam / Muazzin / office)" value={form.publicContactName} onChange={(v) => update("publicContactName", v)} placeholder="e.g. Imam / Muazzin / Mosque Office" />
-                <Field label="OVT contact number" value={form.publicContactPhone} onChange={(v) => update("publicContactPhone", v)} inputMode="tel" placeholder="Shown to users" />
+                <Field label="Official contact person (Imam / Muazzin / office)" value={form.publicContactName} onChange={(v) => update("publicContactName", v)} placeholder="e.g. Imam / Muazzin / Mosque Office" />
+                <Field label="Public contact number" value={form.publicContactPhone} onChange={(v) => update("publicContactPhone", v)} inputMode="tel" placeholder="Shown to users" />
               </div>
             </div>
             <div className="sm:col-span-2"><Field label="Mosque name *" value={form.mosqueName} onChange={(v) => update("mosqueName", v)} placeholder="Full mosque name" /></div>

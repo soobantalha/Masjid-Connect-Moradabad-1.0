@@ -233,11 +233,11 @@ function MosqueProfileEditor({ mosque, onSaved }: { mosque: Mosque; onSaved: (mo
           <Input label="Postal code" value={form.postalCode} onChange={(value) => update("postalCode", value)} />
           <Input label="Official phone (private)" value={form.phone} onChange={(value) => update("phone", value)} type="tel" />
           <div className="sm:col-span-2 rounded-2xl border border-champagne/35 bg-champagne/[.07] p-4">
-            <p className="text-xs font-bold">Official public contact (OVT)</p>
+            <p className="text-xs font-bold">Official public contact</p>
             <p className="mt-1 text-[11px] leading-5 text-slate-500">Add one public contact person — for example the Imam, Muazzin or mosque office — so visitors and people outside Moradabad can contact the mosque. Do not enter a private personal number.</p>
             <div className="mt-4 grid gap-5 sm:grid-cols-2">
-              <Input label="OVT contact person (Imam / Muazzin / office)" value={form.publicContactName} onChange={(value) => update("publicContactName", value)} />
-              <Input label="OVT contact number (shown to users)" value={form.publicContactPhone} onChange={(value) => update("publicContactPhone", value)} type="tel" />
+              <Input label="Official contact person (Imam / Muazzin / office)" value={form.publicContactName} onChange={(value) => update("publicContactName", value)} />
+              <Input label="Public contact number (shown to users)" value={form.publicContactPhone} onChange={(value) => update("publicContactPhone", value)} type="tel" />
             </div>
           </div>
           <div className="sm:col-span-2"><LocationAssistant idPrefix="manager-mosque" value={{ googleMapsUrl: form.googleMapsUrl, latitude: form.latitude, longitude: form.longitude }} onChange={(location) => { setForm((current) => ({ ...current, ...location })); setSaved(""); }} /></div>
