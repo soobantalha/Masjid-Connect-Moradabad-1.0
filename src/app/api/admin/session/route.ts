@@ -11,12 +11,16 @@ import { FieldValue } from "firebase-admin/firestore";
 import { consumeAdminLoginChallenge, createAdminLoginChallenge, reusableAdminLoginChallenge } from "@/lib/admin-device";
 import { syncAdminTeamMemberDirect } from "@/lib/google-sheets";
 import { verifyAdminPassword } from "@/lib/admin-password";
+import { adminEmailVerificationRequired } from "@/lib/admin-email-verification";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return jsonResponse({ configured: Boolean(getFirebaseAdminAuth()) });
+  return jsonResponse({
+    configured: Boolean(getFirebaseAdminAuth()),
+    adminEmailVerificationRequired: adminEmailVerificationRequired(),
+  });
 }
 
 export async function POST(request: Request) {
@@ -40,7 +44,7 @@ export async function POST(request: Request) {
     if (user.disabled) {
       return jsonResponse({ error: "This administrator account is disabled." }, { status: 403 });
     }
-    if (!user.emailVerified) {
+    if (adminEmailVerificationRequired() && !user.emailVerified) {
       return jsonResponse({
         error: "Your administrator email is not verified yet. Send the account verification email, open it, then sign in again.",
         accountEmailVerificationRequired: true,
@@ -70,10 +74,11 @@ export async function POST(request: Request) {
         }, { status: 400 });
       }
 
-      // Factor 2: every Super Admin session requires a fresh email round-trip.
-      // A trusted device is remembered only after this email step; it never
-      // replaces email verification on subsequent sign-ins.
-      if (!body.data.loginChallengeId) {
+      // Temporary owner-requested quota workaround: password-authenticated
+      // Super Admins can sign in without the email-link round-trip while
+      // email verification is disabled. Set ADMIN_EMAIL_VERIFICATION_REQUIRED=true
+      // to restore the full mailbox factor.
+      if (adminEmailVerificationRequired() && !body.data.loginChallengeId) {
         const email = user.email ?? identity.email;
         const reusable = body.data.pendingChallengeId
           ? await reusableAdminLoginChallenge(db, {
@@ -101,33 +106,35 @@ export async function POST(request: Request) {
 
       // The password is verified again server-side after the email step. The
       // browser supplies it; the server never trusts a client-side boolean.
-      const confirmation = body.data.confirmationPassword;
-      if (!confirmation) {
-        return jsonResponse({
-          error: "Email verified. Enter your administrator password once more to open the secure workspace.",
-          passwordConfirmationRequired: true,
-        }, { status: 403 });
-      }
-      const confirmed = await verifyAdminPassword(user.email ?? identity.email, confirmation, user.uid);
-      if (!confirmed) {
-        return jsonResponse({
-          error: "The confirmation password did not match this administrator account.",
-          passwordConfirmationRequired: true,
-        }, { status: 403 });
-      }
-      const consumed = await consumeAdminLoginChallenge(db, {
-        uid: user.uid,
-        email: user.email ?? identity.email,
-        deviceId: body.data.deviceId,
-        challenge: body.data.loginChallengeId,
-      });
-      if (!consumed) {
-        return jsonResponse({
-          error: "This email-verification link is invalid, expired or already used. Start sign-in again to receive a fresh email.",
-          deviceVerificationRequired: true,
-          emailVerificationRequired: true,
-          challengeExpired: true,
-        }, { status: 403 });
+      if (adminEmailVerificationRequired() && body.data.loginChallengeId) {
+        const confirmation = body.data.confirmationPassword;
+        if (!confirmation) {
+          return jsonResponse({
+            error: "Email verified. Enter your administrator password once more to open the secure workspace.",
+            passwordConfirmationRequired: true,
+          }, { status: 403 });
+        }
+        const confirmed = await verifyAdminPassword(user.email ?? identity.email, confirmation, user.uid);
+        if (!confirmed) {
+          return jsonResponse({
+            error: "The confirmation password did not match this administrator account.",
+            passwordConfirmationRequired: true,
+          }, { status: 403 });
+        }
+        const consumed = await consumeAdminLoginChallenge(db, {
+          uid: user.uid,
+          email: user.email ?? identity.email,
+          deviceId: body.data.deviceId,
+          challenge: body.data.loginChallengeId,
+        });
+        if (!consumed) {
+          return jsonResponse({
+            error: "This email-verification link is invalid, expired or already used. Start sign-in again to receive a fresh email.",
+            deviceVerificationRequired: true,
+            emailVerificationRequired: true,
+            challengeExpired: true,
+          }, { status: 403 });
+        }
       }
     }
 
@@ -151,6 +158,7 @@ export async function POST(request: Request) {
       role: identity.role,
       permissions: identity.permissions,
       isSuperAdmin: identity.isSuperAdmin,
+      adminEmailVerificationRequired: adminEmailVerificationRequired(),
     });
     response.cookies.set(
       ADMIN_SESSION_COOKIE,

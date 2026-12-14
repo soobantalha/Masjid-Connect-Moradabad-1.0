@@ -116,3 +116,8 @@ export function DemoExperience() {
     </div>
   </div>;
 }
+
+/** Small client-side launcher safe to render inside Server Components. */
+export function DemoLauncher({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <button type="button" onClick={() => window.dispatchEvent(new Event("mcm:open-demo"))} className={className}>{children}</button>;
+}

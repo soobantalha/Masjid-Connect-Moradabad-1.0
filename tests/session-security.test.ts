@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   verifyIdToken: vi.fn(),
@@ -66,6 +66,7 @@ const approvedProfile = {
 describe("server-side session security", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("ADMIN_EMAIL_VERIFICATION_REQUIRED", "true");
     mocks.adminConfigured = true;
     mocks.dbConfigured = true;
     mocks.verifyIdToken.mockResolvedValue({ uid: "u1", firebase: { sign_in_provider: "password" } });
@@ -82,6 +83,10 @@ describe("server-side session security", () => {
     });
     mocks.reusableAdminLoginChallenge.mockResolvedValue(null);
     mocks.consumeAdminLoginChallenge.mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("fails closed when the Admin SDK is not configured", async () => {
@@ -134,6 +139,24 @@ describe("server-side session security", () => {
       verificationId: "a".repeat(48),
     });
     expect(mocks.createSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it("allows password-authenticated Super Admin sign-in while email verification is disabled", async () => {
+    vi.stubEnv("ADMIN_EMAIL_VERIFICATION_REQUIRED", "false");
+    mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: false, customClaims: { role: "superAdmin" } });
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "test-device-0000000000000000",
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      success: true,
+      isSuperAdmin: true,
+      adminEmailVerificationRequired: false,
+    });
+    expect(mocks.createAdminLoginChallenge).not.toHaveBeenCalled();
+    expect(mocks.consumeAdminLoginChallenge).not.toHaveBeenCalled();
+    expect(mocks.createSessionCookie).toHaveBeenCalled();
   });
 
   it("reuses a pending email challenge instead of sending another Firebase email", async () => {

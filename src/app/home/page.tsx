@@ -6,6 +6,7 @@ import { NextPrayerCard, QuickActions } from "@/components/prayer";
 import { PersonalizedPrayerSchedule } from "@/components/personalized-prayer";
 import { MosqueCard } from "@/components/mosque-card";
 import { InstallPrompt } from "@/components/install-prompt";
+import { DemoLauncher } from "@/components/demo-experience";
 import { AdSlot } from "@/components/ad-slot";
 import { BrandMark } from "@/components/logo";
 import { VisitorGreeting } from "@/components/visitor-greeting";
@@ -92,7 +93,7 @@ export default async function MainAppPage() {
             <span className="flex items-center gap-1.5"><BadgeCheck size={15} className="text-emerald-700 dark:text-champagne" />Manually verified managers</span>
             <span className="flex items-center gap-1.5"><Clock3 size={15} className="text-emerald-700 dark:text-champagne" />Azaan & Jamaat kept separate</span>
             <span className="flex items-center gap-1.5"><ShieldCheck size={15} className="text-emerald-700 dark:text-champagne" />No visitor account</span>
-            <button type="button" onClick={() => window.dispatchEvent(new Event("mcm:open-demo"))} className="flex min-h-11 items-center gap-1.5 font-bold text-emerald-800 underline decoration-champagne decoration-2 underline-offset-4 dark:text-champagne">Take the 2-minute demo<ArrowRight size={14} /></button>
+            <DemoLauncher className="flex min-h-11 items-center gap-1.5 font-bold text-emerald-800 underline decoration-champagne decoration-2 underline-offset-4 dark:text-champagne">Take the 2-minute demo<ArrowRight size={14} /></DemoLauncher>
           </div>
         </div>
       </section>

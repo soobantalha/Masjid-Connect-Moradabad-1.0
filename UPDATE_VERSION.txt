@@ -1,7 +1,7 @@
-Firebase email-link quota correction — 2026-12-14
+Admin email-verification-off + Vercel build fix — 2026-12-14
 
-- Reuses pending email-verification challenges across password retries and browser reloads.
-- Stops automatic duplicate Firebase email-link emails.
-- Disables Resend after auth/quota-exceeded.
-- Explains the 5/day Spark email-link limit and Blaze option.
-- Keeps password, mailbox-link, matching challenge/account, and server-side password confirmation checks.
+- Fixes /home prerender error by moving the demo onClick launcher into a Client Component.
+- Temporarily disables admin email-link/account-verification gates by default (owner request).
+- Keeps Firebase email/password authentication, admin role checks, HttpOnly sessions and all Mosque Manager checks.
+- Server-only switch: ADMIN_EMAIL_VERIFICATION_REQUIRED=true restores email verification; false/missing keeps it off.
+- Includes pending-challenge reuse, no duplicate email sends, quota-aware Resend and exact Firebase quota guidance.

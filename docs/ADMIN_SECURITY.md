@@ -1,6 +1,15 @@
 # Super Admin security
 
-The Super Admin workspace uses two independent factors for every session:
+## Temporary email-verification switch (owner-requested)
+
+`ADMIN_EMAIL_VERIFICATION_REQUIRED` is a **server-only** switch. The current package defaults it to **off** so the owner can sign in while Firebase's free email-link quota is exhausted.
+
+- `false`, missing, or any value other than `true`: the admin session requires Firebase email/password authentication, a valid role and an HttpOnly session cookie. The admin email-link/account-verification gate is skipped.
+- `true`: the full email-link mailbox factor and admin account email-verification check are enforced again.
+
+The switch does not disable Firebase password verification or admin role checks, and it does not apply to Mosque Manager verification. Re-enable the email factor after the quota issue is resolved. In Vercel, set `ADMIN_EMAIL_VERIFICATION_REQUIRED=true` and redeploy when ready.
+
+When email verification is enabled, the Super Admin workspace uses two independent factors for every session:
 
 1. Firebase email/password authentication.
 2. A fresh Firebase email-link sign-in opened from the administrator mailbox.
@@ -13,11 +22,11 @@ The email-link page now sends Firebase’s one-time `oobCode` to a same-origin s
 
 1. In **Firebase Console → Authentication → Sign-in method**, enable **Email/Password** and enable **Email link (passwordless sign-in)** for the same provider.
 2. In **Authentication → Settings → Authorized domains**, include the production website domain and the Vercel preview domain used for testing.
-3. Create the owner Email/Password user and verify its email. If the account is not verified, `/admin/login` now shows **Send account verification email** after the password step. Run the existing admin bootstrap so the account has the `superAdmin` custom claim.
+3. Create the owner Email/Password user and run the existing admin bootstrap so the account has the `superAdmin` custom claim.
 4. Keep `NEXT_PUBLIC_FIREBASE_*` values configured on the website. No email-provider API key is required because Firebase sends the email-link message.
-5. Sign in at `/admin/login`, open the fresh email link, then enter the password again. The email link may be opened on another device; the original sign-in tab can also continue after the mailbox step.
+5. With email verification enabled, sign in at `/admin/login`, open the fresh email link, then enter the password again. The email link may be opened on another device; the original sign-in tab can also continue after the mailbox step.
 
-Do not disable the email-link provider after setup. If sign-in reports `auth/operation-not-allowed`, enable it in Firebase and retry. Do not replace this with a client-only “email verified” boolean or a reusable device flag.
+If email verification is enabled and sign-in reports `auth/operation-not-allowed`, enable the Email link provider in Firebase and retry. Do not replace the email factor with a client-only “email verified” boolean or a reusable device flag.
 
 ## If the administrator email does not arrive
 

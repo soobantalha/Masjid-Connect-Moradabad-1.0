@@ -9,6 +9,7 @@ import {
 } from "@/lib/firebase-admin";
 import { hasAdminPermission, resolveAdminIdentity, type AdminIdentity } from "@/lib/admin-access";
 import type { AdminPermission } from "@/lib/admin-permissions";
+import { adminEmailVerificationRequired } from "@/lib/admin-email-verification";
 
 export class AccessError extends Error {
   constructor(message: string, readonly status: number) {
@@ -31,7 +32,7 @@ export async function requireAdminAccess(permission?: AdminPermission): Promise<
   try {
     const decoded = await auth.verifySessionCookie(session, true);
     const user = await auth.getUser(decoded.uid);
-    if (user.disabled || !user.emailVerified) {
+    if (user.disabled || (adminEmailVerificationRequired() && !user.emailVerified)) {
       throw new AccessError("Verified administrator access is required.", 403);
     }
     const identity = await resolveAdminIdentity(user, db);

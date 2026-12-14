@@ -24,28 +24,47 @@ export default function AdminLogin() {
   const [accountVerificationEmail, setAccountVerificationEmail] = useState("");
   const [passwordConfirmationRequired, setPasswordConfirmationRequired] = useState(false);
   const [quotaNoticeVisible, setQuotaNoticeVisible] = useState(false);
+  const [emailVerificationRequired, setEmailVerificationRequired] = useState(false);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem("mcm-admin-pending-challenge") ?? "{}") as { email?: unknown; challenge?: unknown };
-      if (typeof saved.email === "string" && typeof saved.challenge === "string" && /^[a-f0-9]{48}$/.test(saved.challenge)) {
-        setDeviceEmail(saved.email);
-        setDeviceChallenge(saved.challenge);
-        setDevicePending(true);
-        setNotice("Continue your existing secure email verification. No new email will be sent automatically.");
-      }
-    } catch { /* Ignore unavailable or malformed browser storage. */ }
-    const params = new URLSearchParams(window.location.search);
-    if (params.has("denied")) setError("This account does not have active administrator or team access.");
-    if (params.has("deviceVerified")) setNotice("Email verified. Enter your administrator password to complete secure sign-in.");
-    const verifiedChallenge = params.get("verifiedChallenge");
-    if (verifiedChallenge && /^[a-f0-9]{48}$/.test(verifiedChallenge)) {
-      try { window.localStorage.removeItem("mcm-admin-pending-challenge"); } catch { /* Ignore storage restrictions. */ }
-      setDeviceChallenge(verifiedChallenge);
-      setDevicePending(true);
-      setPasswordConfirmationRequired(true);
-      setNotice("Email verified. Enter your administrator password to complete secure sign-in.");
-    }
+    let active = true;
+    void fetch("/api/admin/session", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((config) => {
+        if (!active) return;
+        const required = config.adminEmailVerificationRequired === true;
+        setEmailVerificationRequired(required);
+        const params = new URLSearchParams(window.location.search);
+        if (params.has("denied")) setError("This account does not have active administrator or team access.");
+        if (!required) {
+          try { window.localStorage.removeItem("mcm-admin-pending-challenge"); } catch { /* Ignore storage restrictions. */ }
+          return;
+        }
+        if (params.has("deviceVerified")) setNotice("Email verified. Enter your administrator password to complete secure sign-in.");
+        const verifiedChallenge = params.get("verifiedChallenge");
+        if (verifiedChallenge && /^[a-f0-9]{48}$/.test(verifiedChallenge)) {
+          try { window.localStorage.removeItem("mcm-admin-pending-challenge"); } catch { /* Ignore storage restrictions. */ }
+          setDeviceChallenge(verifiedChallenge);
+          setDevicePending(true);
+          setPasswordConfirmationRequired(true);
+          setNotice("Email verified. Enter your administrator password to complete secure sign-in.");
+          return;
+        }
+        try {
+          const saved = JSON.parse(window.localStorage.getItem("mcm-admin-pending-challenge") ?? "{}") as { email?: unknown; challenge?: unknown };
+          if (typeof saved.email === "string" && typeof saved.challenge === "string" && /^[a-f0-9]{48}$/.test(saved.challenge)) {
+            setDeviceEmail(saved.email);
+            setDeviceChallenge(saved.challenge);
+            setDevicePending(true);
+            setNotice("Continue your existing secure email verification. No new email will be sent automatically.");
+          }
+        } catch { /* Ignore unavailable or malformed browser storage. */ }
+      })
+      .catch(() => {
+        // Password sign-in remains available if the optional configuration
+        // endpoint cannot be reached; the server still enforces the switch.
+      });
+    return () => { active = false; };
   }, []);
 
   async function startAdminSession(
@@ -205,11 +224,11 @@ export default function AdminLogin() {
     } finally { setBusy(false); }
   }
 
-  return <div className="grid min-h-screen max-w-full overflow-x-clip bg-[#071915] text-white lg:grid-cols-[1.05fr_.95fr]"><section className="geo-pattern relative hidden flex-col justify-between p-12 lg:flex"><div><Logo /></div><div className="max-w-xl"><div className="inline-flex items-center gap-2 rounded-full border border-champagne/20 bg-champagne/10 px-4 py-2 text-[10px] font-bold uppercase tracking-[.2em] text-champagne"><ShieldCheck size={13} />Restricted administration</div><h1 className="mt-7 font-display text-5xl font-bold leading-[1.08] tracking-[-.05em]">Govern the network with clarity and accountability.</h1><p className="mt-6 text-base leading-8 text-white/50">Mosque verification, prayer monitoring, events, notifications, reporting and security — in one restricted workspace.</p></div><p className="text-xs text-white/30">Authorised Masjid Connect administrators only.</p></section><section className="flex min-w-0 max-w-full items-center justify-center overflow-x-clip bg-[#f5f6f3] px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] text-ink dark:bg-[#0b241e] dark:text-white sm:p-10"><div className="w-full min-w-0 max-w-md"><div className="mb-8 lg:hidden"><Logo /></div><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-slate-500 hover:text-emerald-800"><ArrowLeft size={14} />Return to public website</Link><div className="mt-10 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-950 text-champagne dark:bg-champagne dark:text-emerald-950"><LockKeyhole size={20} /></div><p className="eyebrow mt-7">Restricted access</p><h2 className="mt-2 font-display text-[34px] font-bold leading-[1.1] tracking-[-.045em]">Admin team sign in</h2><p className="mt-3 text-[15px] leading-7 text-slate-500">Super Admin and invited team members can sign in with a verified email. The server checks the owner role or active team membership and assigned permissions.</p>
+  return <div className="grid min-h-screen max-w-full overflow-x-clip bg-[#071915] text-white lg:grid-cols-[1.05fr_.95fr]"><section className="geo-pattern relative hidden flex-col justify-between p-12 lg:flex"><div><Logo /></div><div className="max-w-xl"><div className="inline-flex items-center gap-2 rounded-full border border-champagne/20 bg-champagne/10 px-4 py-2 text-[10px] font-bold uppercase tracking-[.2em] text-champagne"><ShieldCheck size={13} />Restricted administration</div><h1 className="mt-7 font-display text-5xl font-bold leading-[1.08] tracking-[-.05em]">Govern the network with clarity and accountability.</h1><p className="mt-6 text-base leading-8 text-white/50">Mosque verification, prayer monitoring, events, notifications, reporting and security — in one restricted workspace.</p></div><p className="text-xs text-white/30">Authorised Masjid Connect administrators only.</p></section><section className="flex min-w-0 max-w-full items-center justify-center overflow-x-clip bg-[#f5f6f3] px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] text-ink dark:bg-[#0b241e] dark:text-white sm:p-10"><div className="w-full min-w-0 max-w-md"><div className="mb-8 lg:hidden"><Logo /></div><Link href="/" className="inline-flex min-h-11 items-center gap-2 text-[14px] font-semibold text-slate-500 hover:text-emerald-800"><ArrowLeft size={14} />Return to public website</Link><div className="mt-10 flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-950 text-champagne dark:bg-champagne dark:text-emerald-950"><LockKeyhole size={20} /></div><p className="eyebrow mt-7">Restricted access</p><h2 className="mt-2 font-display text-[34px] font-bold leading-[1.1] tracking-[-.045em]">Admin team sign in</h2><p className="mt-3 text-[15px] leading-7 text-slate-500">Super Admin and invited team members can sign in with email and password. The server checks the owner role or active team membership and assigned permissions.</p>
     {!isFirebaseConfigured && <div className="mt-6 flex gap-2 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><CircleAlert size={16} className="mt-0.5 shrink-0" /><p>Firebase is not configured. Add the required public Firebase environment values and redeploy to enable administrator authentication.</p></div>}
     {error && <div className="mt-5 flex min-w-0 max-w-full gap-2 overflow-hidden rounded-xl border border-rose-500/20 bg-rose-50 p-3 text-xs leading-5 text-rose-800"><CircleAlert size={15} className="mt-0.5 shrink-0" /><span className="min-w-0 break-words">{error}</span></div>}
     {notice && <div className="mt-5 min-w-0 max-w-full break-words rounded-xl border border-emerald-600/20 bg-emerald-50 p-3 text-xs leading-5 text-emerald-900">{notice}</div>}
-    {quotaNoticeVisible && <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-50 p-4 text-xs leading-6 text-amber-950"><b>Firebase email quota exhausted.</b><br />Do not keep pressing Resend. On the free Spark plan, Firebase allows only <b>5 email-link sign-in emails per project each day</b>. Use an already-delivered link below, wait for the daily reset, or upgrade this Firebase project to Blaze for up to 25,000 email-link emails/day. Your existing challenge is preserved in this browser.</div>}
+    {emailVerificationRequired && quotaNoticeVisible && <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-50 p-4 text-xs leading-6 text-amber-950"><b>Firebase email quota exhausted.</b><br />Do not keep pressing Resend. On the free Spark plan, Firebase allows only <b>5 email-link sign-in emails per project each day</b>. Use an already-delivered link below, wait for the daily reset, or upgrade this Firebase project to Blaze for up to 25,000 email-link emails/day. Your existing challenge is preserved in this browser.</div>}
     {accountVerificationEmail && !devicePending && <div className="mt-7 min-w-0 max-w-full overflow-hidden rounded-[26px] border border-amber-500/25 bg-amber-50 p-5"><p className="text-sm font-bold text-amber-950">Verify the administrator account email</p><p className="mt-2 break-words text-xs leading-6 text-amber-900">Firebase has not verified <b className="break-all">{accountVerificationEmail}</b> yet. Send the account verification email, open it, then sign in again to receive the secure sign-in link.</p><button type="button" onClick={sendAccountVerification} disabled={busy} className="primary-button mt-4 w-full">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldCheck size={16} />}Send account verification email</button></div>}
     {devicePending ? <div className="mt-7 min-w-0 max-w-full overflow-hidden rounded-[26px] border border-champagne/30 bg-champagne/10 p-5"><div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><ShieldCheck size={20} /></span><div><p className="text-sm font-bold">{passwordConfirmationRequired ? "Complete verified sign-in" : "Verify this Super Admin sign-in"}</p><p className="mt-1 min-w-0 break-all text-xs text-slate-500">{deviceEmail || email}</p></div></div><p className="mt-4 text-xs leading-6 text-slate-600">{passwordConfirmationRequired ? "Your email step is complete. Enter the administrator email and password again; the server verifies both before issuing a session." : "For Super Admin protection, every session requires a verified email step after your password. Open the message on this device, then return here to continue."}</p>{passwordConfirmationRequired && <div className="mt-4 space-y-3"><label><span className="label">Administrator email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field min-w-0 max-w-full" autoComplete="username" required /></label><label><span className="label">Password</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="field min-w-0 max-w-full" autoComplete="current-password" required /></label><button onClick={async () => {
       if (!auth) return setError("Firebase Authentication is not configured.");
