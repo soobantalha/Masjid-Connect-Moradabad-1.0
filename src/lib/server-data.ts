@@ -278,7 +278,7 @@ async function loadMosqueDirectory(): Promise<Mosque[]> {
  */
 const cachedMosqueDirectory = unstable_cache(
   loadMosqueDirectory,
-  ["public-mosque-directory-v3-private-safe"],
+  ["public-mosque-directory-v4-reconnected"],
   { revalidate: 7 * 24 * 60 * 60, tags: ["mosques"] },
 );
 let mosqueMemorySnapshot: { expiresAt: number; rows: Mosque[] } | null = null;
@@ -393,7 +393,7 @@ const EVENT_MEMORY_TTL_MS = 60 * 1000;
 
 const cachedMosqueEvents = unstable_cache(
   async () => readMosqueEventsFromSheets({ includeAll: true, strict: true }),
-  ["public-mosque-events-v1"],
+  ["public-mosque-events-v2-reconnected"],
   { revalidate: 5 * 60, tags: ["events"] },
 );
 
@@ -429,7 +429,7 @@ const CITY_EVENT_MEMORY_TTL_MS = 60 * 1000;
 
 const cachedCityEvents = unstable_cache(
   async () => readCityEventsFromSheets({ includeAll: true, strict: true }),
-  ["public-city-events-v1"],
+  ["public-city-events-v2-reconnected"],
   { revalidate: 5 * 60, tags: ["events"] },
 );
 
@@ -479,7 +479,7 @@ const ANNOUNCEMENT_MEMORY_TTL_MS = 60 * 1000;
 
 const cachedAnnouncements = unstable_cache(
   async () => readAnnouncementsFromSheets({ includeAll: true, strict: true }),
-  ["public-announcements-v1"],
+  ["public-announcements-v2-reconnected"],
   { revalidate: 5 * 60, tags: ["announcements"] },
 );
 

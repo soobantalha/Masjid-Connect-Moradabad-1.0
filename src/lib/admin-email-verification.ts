@@ -1,14 +1,14 @@
 import "server-only";
 
 /**
- * Temporary owner-requested switch: admin email verification is disabled by
- * default so password-authenticated administrators are not blocked by the
- * Firebase email-link quota. Set ADMIN_EMAIL_VERIFICATION_REQUIRED=true on the
- * server to restore the email-link factor without a code change.
+ * The default policy is first-login / new-device email verification: once a
+ * Super Admin proves the mailbox on a browser, that browser is trusted for
+ * subsequent password sign-ins. Set ADMIN_EMAIL_VERIFICATION_REQUIRED=false
+ * only for emergency access; true keeps the new-device email factor enabled.
  *
  * This switch is server-only and is intentionally not exposed to the browser.
  * It never disables Firebase password verification, role checks or sessions.
  */
 export function adminEmailVerificationRequired() {
-  return process.env.ADMIN_EMAIL_VERIFICATION_REQUIRED === "true";
+  return process.env.ADMIN_EMAIL_VERIFICATION_REQUIRED !== "false";
 }

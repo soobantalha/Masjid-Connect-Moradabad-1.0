@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   collection: vi.fn(),
   checkAdminDevice: vi.fn(),
   createAdminLoginChallenge: vi.fn(),
+  isAdminDeviceTrusted: vi.fn(),
   reusableAdminLoginChallenge: vi.fn(),
   consumeAdminLoginChallenge: vi.fn(),
   verifyAdminPassword: vi.fn(),
@@ -35,6 +36,7 @@ vi.mock("@/lib/firebase-admin", () => ({
 vi.mock("@/lib/admin-device", () => ({
   checkAdminDevice: mocks.checkAdminDevice,
   createAdminLoginChallenge: mocks.createAdminLoginChallenge,
+  isAdminDeviceTrusted: mocks.isAdminDeviceTrusted,
   reusableAdminLoginChallenge: mocks.reusableAdminLoginChallenge,
   consumeAdminLoginChallenge: mocks.consumeAdminLoginChallenge,
 }));
@@ -81,6 +83,7 @@ describe("server-side session security", () => {
       verificationId: "a".repeat(48),
       email: "admin@example.com",
     });
+    mocks.isAdminDeviceTrusted.mockResolvedValue(false);
     mocks.reusableAdminLoginChallenge.mockResolvedValue(null);
     mocks.consumeAdminLoginChallenge.mockResolvedValue(true);
   });
@@ -157,6 +160,23 @@ describe("server-side session security", () => {
     expect(mocks.createAdminLoginChallenge).not.toHaveBeenCalled();
     expect(mocks.consumeAdminLoginChallenge).not.toHaveBeenCalled();
     expect(mocks.createSessionCookie).toHaveBeenCalled();
+  });
+
+  it("skips email verification on a previously trusted device", async () => {
+    mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
+    mocks.isAdminDeviceTrusted.mockResolvedValue(true);
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "test-device-0000000000000000",
+    }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ success: true, isSuperAdmin: true });
+    expect(mocks.isAdminDeviceTrusted).toHaveBeenCalledWith(expect.anything(), {
+      uid: "admin1",
+      deviceId: "test-device-0000000000000000",
+    });
+    expect(mocks.createAdminLoginChallenge).not.toHaveBeenCalled();
+    expect(mocks.consumeAdminLoginChallenge).not.toHaveBeenCalled();
   });
 
   it("reuses a pending email challenge instead of sending another Firebase email", async () => {

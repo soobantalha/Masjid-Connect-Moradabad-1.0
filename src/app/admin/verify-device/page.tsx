@@ -62,7 +62,7 @@ export default function AdminDeviceVerificationPage() {
     setEmail(typeof result.email === "string" && result.email ? result.email : address.trim());
     setPassword("");
     setState("password");
-    setMessage("Your mailbox is verified. Enter your administrator password to complete the second factor and open the secure workspace.");
+    setMessage("Your mailbox is verified. Enter your administrator password to trust this browser/device and open the secure workspace.");
   }
 
   useEffect(() => {
@@ -165,7 +165,7 @@ export default function AdminDeviceVerificationPage() {
         <label className="block"><span className="mb-2 block text-[12px] font-bold text-white/70">Administrator email</span><input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="min-h-[54px] w-full min-w-0 max-w-full rounded-[15px] border border-white/15 bg-white/10 px-4 text-[16px] text-white outline-none focus:border-champagne" autoComplete="username" required /></label>
         <label className="block"><span className="mb-2 block text-[12px] font-bold text-white/70">Password</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} className="min-h-[54px] w-full min-w-0 max-w-full rounded-[15px] border border-white/15 bg-white/10 px-4 text-[16px] text-white outline-none focus:border-champagne" autoComplete="current-password" required autoFocus /></label>
         <button disabled={busy || !email || !password} className="primary-button w-full">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <ShieldCheck size={17} />}Open secure workspace</button>
-        <p className="text-center text-[11px] leading-5 text-white/40">The password is checked with Firebase and verified again on the server. This challenge can be used only once.</p>
+        <p className="text-center text-[11px] leading-5 text-white/40">The password is checked with Firebase and verified again on the server. This browser/device will be trusted for future password sign-ins.</p>
       </form>}
 
       {state === "error" && <div className="mt-7 flex flex-col gap-3"><Link href="/admin/login" className="primary-button">Return to admin sign in<ArrowRight size={16} /></Link><p className="text-[11px] leading-5 text-white/40">If you opened the email on another device, return to the original sign-in tab and choose “I’ve opened the email link”.</p></div>}

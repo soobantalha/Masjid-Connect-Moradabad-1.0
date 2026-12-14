@@ -17,6 +17,21 @@ function deviceDocId(uid: string, deviceId: string) {
   return `${uid}_${hashAdminDeviceId(deviceId)}`;
 }
 
+/** Read-only trust check used by the first-login/new-device email policy. */
+export async function isAdminDeviceTrusted(
+  db: Db,
+  input: { uid: string; deviceId: string },
+): Promise<boolean> {
+  const ref = db.collection(ADMIN_DEVICE_COLLECTION).doc(deviceDocId(input.uid, input.deviceId));
+  const snap = await ref.get();
+  if (!snap.exists || snap.data()?.status !== "trusted" || snap.data()?.uid !== input.uid) return false;
+  await ref.set({
+    lastSeenAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  return true;
+}
+
 export async function checkAdminDevice(
   db: Db,
   input: { uid: string; email: string; deviceId: string },
@@ -75,14 +90,44 @@ export async function trustAdminDeviceFromChallenge(
   }
 
   if (data.kind === "login") {
-    // The caller has just completed Firebase's single-use email-link sign-in.
-    // That is fresh proof of mailbox control, unlike an old emailVerified flag.
-    // The original browser/device completes the password factor afterwards.
-    await challengeRef.set({
+    // The mailbox link was just proven with Firebase's single-use email-link
+    // sign-in. Trust the browser that requested it, not only the browser where
+    // the mailbox happened to open the link.
+    const originalDeviceId = typeof data.deviceId === "string" && data.deviceId
+      ? data.deviceId
+      : input.deviceId;
+    const originalDeviceDocId = typeof data.deviceDocId === "string" && data.deviceDocId
+      ? data.deviceDocId
+      : deviceDocId(input.uid, originalDeviceId);
+    const batch = db.batch();
+    batch.set(challengeRef, {
       status: "verified",
       verifiedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-    return { deviceId: input.deviceId };
+    batch.set(db.collection(ADMIN_DEVICE_COLLECTION).doc(originalDeviceDocId), {
+      uid: input.uid,
+      email: input.email,
+      deviceHash: hashAdminDeviceId(originalDeviceId),
+      status: "trusted",
+      trustedAt: FieldValue.serverTimestamp(),
+      lastSeenAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    // If the link was opened on another browser, that browser has also proved
+    // mailbox control; the password step on that page completes its login.
+    if (input.deviceId && input.deviceId !== originalDeviceId) {
+      batch.set(db.collection(ADMIN_DEVICE_COLLECTION).doc(deviceDocId(input.uid, input.deviceId)), {
+        uid: input.uid,
+        email: input.email,
+        deviceHash: hashAdminDeviceId(input.deviceId),
+        status: "trusted",
+        trustedAt: FieldValue.serverTimestamp(),
+        lastSeenAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+    }
+    await batch.commit();
+    return { deviceId: originalDeviceId };
   }
 
   // Legacy trusted-device challenge: it must return to the same browser.
@@ -171,9 +216,64 @@ export async function consumeAdminLoginChallenge(
   // The mailbox link may be opened on a different device from the original
   // sign-in tab. The single-use challenge is bound to the verified account and
   // email; the password factor is checked separately before this consumption.
-  await challengeRef.set({
+  const batch = db.batch();
+  batch.set(challengeRef, {
     status: "consumed",
     consumedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  batch.set(db.collection(ADMIN_DEVICE_COLLECTION).doc(deviceDocId(input.uid, input.deviceId)), {
+    uid: input.uid,
+    email: input.email,
+    deviceHash: hashAdminDeviceId(input.deviceId),
+    status: "trusted",
+    trustedAt: FieldValue.serverTimestamp(),
+    lastSeenAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  await batch.commit();
+  return true;
+}
+
+export interface AdminTrustedDevice {
+  id: string;
+  email: string;
+  status: string;
+  trustedAt: string | null;
+  lastSeenAt: string | null;
+  createdAt: string | null;
+}
+
+function timestampIso(value: unknown): string | null {
+  if (value && typeof value === "object" && "toDate" in value && typeof value.toDate === "function") {
+    try { return (value.toDate() as Date).toISOString(); } catch { return null; }
+  }
+  return null;
+}
+
+export async function listAdminDevices(db: Db, uid: string): Promise<AdminTrustedDevice[]> {
+  const snap = await db.collection(ADMIN_DEVICE_COLLECTION).where("uid", "==", uid).get();
+  return snap.docs.map((doc) => {
+    const data = doc.data();
+    return {
+      id: doc.id,
+      email: typeof data.email === "string" ? data.email : "",
+      status: typeof data.status === "string" ? data.status : "unknown",
+      trustedAt: timestampIso(data.trustedAt),
+      lastSeenAt: timestampIso(data.lastSeenAt),
+      createdAt: timestampIso(data.createdAt),
+    };
+  }).sort((a, b) => String(b.lastSeenAt ?? b.trustedAt ?? "").localeCompare(String(a.lastSeenAt ?? a.trustedAt ?? "")));
+}
+
+export async function revokeAdminDevice(db: Db, input: { uid: string; id: string }) {
+  if (!input.id || input.id.length > 256) return false;
+  const ref = db.collection(ADMIN_DEVICE_COLLECTION).doc(input.id);
+  const snap = await ref.get();
+  if (!snap.exists || snap.data()?.uid !== input.uid) return false;
+  await ref.set({
+    status: "revoked",
+    revokedAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true });
   return true;
 }

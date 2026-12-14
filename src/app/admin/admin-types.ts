@@ -2,7 +2,7 @@ import type { Announcement, AuditEntry, DailyPrayers, GlobalEvent, Mosque, Mosqu
 
 export interface AdminNotification { id: string; title: string; target: string; audience: string; status: "draft" | "sent" | "failed"; createdAt: string; delivered?: number }
 
-export type AdminTab = "overview" | "mosques" | "zimmedars" | "team" | "prayers" | "events" | "announcements" | "notifications" | "analytics" | "sheets" | "ads" | "security" | "settings";
+export type AdminTab = "overview" | "mosques" | "zimmedars" | "team" | "prayers" | "events" | "announcements" | "notifications" | "analytics" | "sheets" | "ads" | "security" | "settings" | "firebase";
 
 export interface AdminPrayerSchedule {
   mosqueId: string;

@@ -16,7 +16,7 @@ The login page previously created/sent another email after password retries and 
 - The Resend button is disabled after an `auth/quota-exceeded` response.
 - The UI now states the exact Spark email-link limit and does not claim that retrying will fix it.
 - With email verification enabled, the server still requires password sign-in, fresh single-use mailbox-link proof, matching account/email/device, and a second server-side password verification.
-- The owner subsequently requested a temporary email-verification shutdown. This package therefore defaults `ADMIN_EMAIL_VERIFICATION_REQUIRED` to false and uses password authentication plus the existing server-side admin role checks. Set the server-only value to `true` to restore the full mailbox factor.
+- The final policy is first-login/new-device verification: a browser is trusted after its first mailbox + password verification, so subsequent password sign-ins do not send another email. Set the server-only `ADMIN_EMAIL_VERIFICATION_REQUIRED` to `false` only for emergency password-only access.
 
 ## What cannot be reset by website code
 
@@ -28,9 +28,9 @@ A deployed website cannot increase or reset a Firebase project quota. Once the d
 
 Do not repeatedly press Resend while the quota error is shown. This fix stops further waste but does not restore emails already counted against today's quota.
 
-## Current temporary sign-in mode
+## Current sign-in mode
 
-The login now works with email and password without sending an email. To restore the email factor later, add `ADMIN_EMAIL_VERIFICATION_REQUIRED=true` to the Vercel server environment and redeploy.
+The default is first-login/new-device email verification. A trusted browser uses email and password only for later sessions. For emergency access, set `ADMIN_EMAIL_VERIFICATION_REQUIRED=false` on the server and redeploy.
 
 ## Verification after deployment in email-enabled mode
 

@@ -9,6 +9,7 @@ import { PrayerMonitoringSection } from "./prayer-section";
 import { AnnouncementsSection, EventsSection, NotificationsSection } from "./engagement-sections";
 import { AdsSection, AnalyticsSection, SecuritySection, SettingsSection, SheetsSection } from "./system-sections";
 import { TeamSection } from "./team-section";
+import { FirebaseSection } from "./firebase-section";
 
 export function AdminSection({ tab, ...props }: SectionProps & { tab: AdminTab }) {
   switch (tab) {
@@ -25,5 +26,6 @@ export function AdminSection({ tab, ...props }: SectionProps & { tab: AdminTab }
     case "ads": return <AdsSection {...props} />;
     case "security": return <SecuritySection {...props} />;
     case "settings": return <SettingsSection {...props} />;
+    case "firebase": return <FirebaseSection {...props} />;
   }
 }

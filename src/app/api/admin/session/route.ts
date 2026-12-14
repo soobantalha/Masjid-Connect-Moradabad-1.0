@@ -2,24 +2,37 @@ import {
   ADMIN_SESSION_COOKIE,
   ADMIN_SESSION_DURATION_MS,
   getFirebaseAdminAuth,
+  getFirebaseAdminConfigStatus,
   getFirebaseAdminDb,
 } from "@/lib/firebase-admin";
 import { isTrustedMutation, jsonResponse, readJsonBody, sessionCookieOptions } from "@/lib/http";
 import { sessionRequestSchema } from "@/lib/schemas";
 import { resolveAdminIdentity } from "@/lib/admin-access";
 import { FieldValue } from "firebase-admin/firestore";
-import { consumeAdminLoginChallenge, createAdminLoginChallenge, reusableAdminLoginChallenge } from "@/lib/admin-device";
+import { consumeAdminLoginChallenge, createAdminLoginChallenge, isAdminDeviceTrusted, reusableAdminLoginChallenge } from "@/lib/admin-device";
 import { syncAdminTeamMemberDirect } from "@/lib/google-sheets";
 import { verifyAdminPassword } from "@/lib/admin-password";
+import { isFirebaseConfigured, missingFirebaseConfig } from "@/lib/env";
 import { adminEmailVerificationRequired } from "@/lib/admin-email-verification";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  const admin = getFirebaseAdminConfigStatus();
   return jsonResponse({
     configured: Boolean(getFirebaseAdminAuth()),
     adminEmailVerificationRequired: adminEmailVerificationRequired(),
+    publicConfig: {
+      configured: isFirebaseConfigured,
+      missing: [...missingFirebaseConfig],
+    },
+    adminConfig: {
+      configured: admin.configured,
+      projectId: admin.projectId,
+      credentialSource: admin.credentialSource,
+      error: admin.error,
+    },
   });
 }
 
@@ -74,66 +87,73 @@ export async function POST(request: Request) {
         }, { status: 400 });
       }
 
-      // Temporary owner-requested quota workaround: password-authenticated
-      // Super Admins can sign in without the email-link round-trip while
-      // email verification is disabled. Set ADMIN_EMAIL_VERIFICATION_REQUIRED=true
-      // to restore the full mailbox factor.
-      if (adminEmailVerificationRequired() && !body.data.loginChallengeId) {
-        const email = user.email ?? identity.email;
-        const reusable = body.data.pendingChallengeId
-          ? await reusableAdminLoginChallenge(db, {
+      if (adminEmailVerificationRequired()) {
+        if (!body.data.loginChallengeId) {
+          // First login on a new browser/device requires mailbox proof. Once
+          // verified, this browser is trusted and subsequent password sign-ins
+          // do not consume Firebase email quota.
+          const trusted = await isAdminDeviceTrusted(db, {
+            uid: user.uid,
+            deviceId: body.data.deviceId,
+          });
+          if (!trusted) {
+            const email = user.email ?? identity.email;
+            const reusable = body.data.pendingChallengeId
+              ? await reusableAdminLoginChallenge(db, {
+                  uid: user.uid,
+                  email,
+                  deviceId: body.data.deviceId,
+                  challenge: body.data.pendingChallengeId,
+                })
+              : null;
+            const challenge = reusable ?? await createAdminLoginChallenge(db, {
               uid: user.uid,
               email,
               deviceId: body.data.deviceId,
-              challenge: body.data.pendingChallengeId,
-            })
-          : null;
-        const challenge = reusable ?? await createAdminLoginChallenge(db, {
-          uid: user.uid,
-          email,
-          deviceId: body.data.deviceId,
-        });
-        return jsonResponse({
-          error: "Password accepted. Open the secure sign-in link sent to your administrator email to continue.",
-          deviceVerificationRequired: true,
-          emailVerificationRequired: true,
-          verificationId: challenge.verificationId,
-          email: challenge.email,
-          challengeStatus: reusable?.status ?? "pending",
-          reusedPendingChallenge: Boolean(reusable),
-        }, { status: 403 });
-      }
-
-      // The password is verified again server-side after the email step. The
-      // browser supplies it; the server never trusts a client-side boolean.
-      if (adminEmailVerificationRequired() && body.data.loginChallengeId) {
-        const confirmation = body.data.confirmationPassword;
-        if (!confirmation) {
-          return jsonResponse({
-            error: "Email verified. Enter your administrator password once more to open the secure workspace.",
-            passwordConfirmationRequired: true,
-          }, { status: 403 });
-        }
-        const confirmed = await verifyAdminPassword(user.email ?? identity.email, confirmation, user.uid);
-        if (!confirmed) {
-          return jsonResponse({
-            error: "The confirmation password did not match this administrator account.",
-            passwordConfirmationRequired: true,
-          }, { status: 403 });
-        }
-        const consumed = await consumeAdminLoginChallenge(db, {
-          uid: user.uid,
-          email: user.email ?? identity.email,
-          deviceId: body.data.deviceId,
-          challenge: body.data.loginChallengeId,
-        });
-        if (!consumed) {
-          return jsonResponse({
-            error: "This email-verification link is invalid, expired or already used. Start sign-in again to receive a fresh email.",
-            deviceVerificationRequired: true,
-            emailVerificationRequired: true,
-            challengeExpired: true,
-          }, { status: 403 });
+            });
+            return jsonResponse({
+              error: reusable?.status === "verified"
+                ? "Email already verified. Confirm your password to trust this device and open the secure workspace."
+                : "Password accepted. Open the secure sign-in link sent to your administrator email to verify this new device.",
+              deviceVerificationRequired: true,
+              emailVerificationRequired: true,
+              verificationId: challenge.verificationId,
+              email: challenge.email,
+              challengeStatus: reusable?.status ?? "pending",
+              reusedPendingChallenge: Boolean(reusable),
+            }, { status: 403 });
+          }
+        } else {
+          // The password is verified again server-side after the email step.
+          // The browser supplies it; the server never trusts a client boolean.
+          const confirmation = body.data.confirmationPassword;
+          if (!confirmation) {
+            return jsonResponse({
+              error: "Email verified. Enter your administrator password once more to trust this device and open the secure workspace.",
+              passwordConfirmationRequired: true,
+            }, { status: 403 });
+          }
+          const confirmed = await verifyAdminPassword(user.email ?? identity.email, confirmation, user.uid);
+          if (!confirmed) {
+            return jsonResponse({
+              error: "The confirmation password did not match this administrator account.",
+              passwordConfirmationRequired: true,
+            }, { status: 403 });
+          }
+          const consumed = await consumeAdminLoginChallenge(db, {
+            uid: user.uid,
+            email: user.email ?? identity.email,
+            deviceId: body.data.deviceId,
+            challenge: body.data.loginChallengeId,
+          });
+          if (!consumed) {
+            return jsonResponse({
+              error: "This email-verification link is invalid, expired or already used. Start sign-in again to receive a fresh email.",
+              deviceVerificationRequired: true,
+              emailVerificationRequired: true,
+              challengeExpired: true,
+            }, { status: 403 });
+          }
         }
       }
     }

@@ -1,7 +1,10 @@
-Admin email-verification-off + Vercel build fix — 2026-12-14
+Firebase reconnect diagnostics + storage admin + new-device verification — 2026-12-14
 
-- Fixes /home prerender error by moving the demo onClick launcher into a Client Component.
-- Temporarily disables admin email-link/account-verification gates by default (owner request).
-- Keeps Firebase email/password authentication, admin role checks, HttpOnly sessions and all Mosque Manager checks.
-- Server-only switch: ADMIN_EMAIL_VERIFICATION_REQUIRED=true restores email verification; false/missing keeps it off.
-- Includes pending-challenge reuse, no duplicate email sends, quota-aware Resend and exact Firebase quota guidance.
+- Adds Admin → Firebase & storage with live web/Admin/Firestore/Storage checks.
+- Supports FIREBASE_SERVICE_ACCOUNT_JSON, base64 JSON, FIREBASE_CLIENT_EMAIL/FIREBASE_PRIVATE_KEY, and Application Default Credentials.
+- Reads project_id from service-account JSON, supports cross-project service accounts, and flags public/Admin project mismatches.
+- Shows Firestore document counts, Storage bytes/files/prefixes, largest/temporary files, and safe exact-path deletion.
+- Adds Refresh public data to clear stale caches after reconnecting Firebase.
+- Email verification now applies only to first login/new device; verified browsers are trusted for later password sign-ins.
+- Adds trusted-device listing and revocation in Admin.
+- Keeps the /home Vercel build fix and server-side admin role/session checks.
