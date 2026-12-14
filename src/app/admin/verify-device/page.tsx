@@ -134,6 +134,7 @@ export default function AdminDeviceVerificationPage() {
       if (!session.ok) {
         throw new Error(typeof result.error === "string" ? result.error : "The secure session could not be created.");
       }
+      window.localStorage.removeItem("mcm-admin-pending-challenge");
       router.replace("/admin");
       router.refresh();
     } catch (error) {

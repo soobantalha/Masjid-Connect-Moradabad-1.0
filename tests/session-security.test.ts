@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   collection: vi.fn(),
   checkAdminDevice: vi.fn(),
   createAdminLoginChallenge: vi.fn(),
+  reusableAdminLoginChallenge: vi.fn(),
   consumeAdminLoginChallenge: vi.fn(),
   verifyAdminPassword: vi.fn(),
   adminConfigured: true,
@@ -34,6 +35,7 @@ vi.mock("@/lib/firebase-admin", () => ({
 vi.mock("@/lib/admin-device", () => ({
   checkAdminDevice: mocks.checkAdminDevice,
   createAdminLoginChallenge: mocks.createAdminLoginChallenge,
+  reusableAdminLoginChallenge: mocks.reusableAdminLoginChallenge,
   consumeAdminLoginChallenge: mocks.consumeAdminLoginChallenge,
 }));
 
@@ -78,6 +80,7 @@ describe("server-side session security", () => {
       verificationId: "a".repeat(48),
       email: "admin@example.com",
     });
+    mocks.reusableAdminLoginChallenge.mockResolvedValue(null);
     mocks.consumeAdminLoginChallenge.mockResolvedValue(true);
   });
 
@@ -131,6 +134,53 @@ describe("server-side session security", () => {
       verificationId: "a".repeat(48),
     });
     expect(mocks.createSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it("reuses a pending email challenge instead of sending another Firebase email", async () => {
+    mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
+    mocks.reusableAdminLoginChallenge.mockResolvedValue({
+      verificationId: "a".repeat(48),
+      email: "admin@example.com",
+      status: "pending",
+    });
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "test-device-0000000000000000",
+      pendingChallengeId: "a".repeat(48),
+    }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      verificationId: "a".repeat(48),
+      reusedPendingChallenge: true,
+      challengeStatus: "pending",
+    });
+    expect(mocks.reusableAdminLoginChallenge).toHaveBeenCalledWith(expect.anything(), {
+      uid: "admin1",
+      email: "admin@example.com",
+      deviceId: "test-device-0000000000000000",
+      challenge: "a".repeat(48),
+    });
+    expect(mocks.createAdminLoginChallenge).not.toHaveBeenCalled();
+  });
+
+  it("does not send another email after the pending challenge is verified", async () => {
+    mocks.getUser.mockResolvedValue({ uid: "admin1", email: "admin@example.com", disabled: false, emailVerified: true, customClaims: { role: "superAdmin" } });
+    mocks.reusableAdminLoginChallenge.mockResolvedValue({
+      verificationId: "a".repeat(48),
+      email: "admin@example.com",
+      status: "verified",
+    });
+    const response = await adminSessionPOST(request({
+      idToken: "test-id-token-1234567890",
+      deviceId: "test-device-0000000000000000",
+      pendingChallengeId: "a".repeat(48),
+    }));
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      verificationId: "a".repeat(48),
+      challengeStatus: "verified",
+    });
+    expect(mocks.createAdminLoginChallenge).not.toHaveBeenCalled();
   });
 
   it("issues an HttpOnly admin cookie after password and consumed email verification", async () => {

@@ -1,26 +1,7 @@
-MASJID CONNECT — EMAIL-LINK LOOP + PREMIUM UI FIX
-Built: 2026-12-09
+Firebase email-link quota correction — 2026-12-14
 
-This is the NEW package. Do not use an older ZIP downloaded earlier.
-
-New in this package:
-- Fixed the Super Admin "normal password sign-in cannot complete this step"
-  loop. The email link's one-time oobCode is now exchanged on the server,
-  independent of any stale password session in the browser.
-- Removed the visible OVT word. The mosque's official public contact remains,
-  with private manager/verification numbers still hidden.
-- Rebuilt the Next Event / Moradabad Namaz card for mobile: prayer details and
-  live countdown stack cleanly, long text wraps, and the timer updates every
-  second without horizontal overflow.
-- Guided demos now appear once after the first visitor welcome. Replay them
-  anytime from Settings → Guided demos. The manager dashboard demo shortcut
-  opens the same tour.
-- Premium responsive demo sheet, localized "Time remaining", and service
-  worker shell cache v4.
-- Preserved all previous founder, mosque-card, official-contact, schedule,
-  event, demo and 24-tab IST Apps Script features.
-
-Verification: TypeScript passed; 115 tests passed; production build passed.
-Chromium checks passed at 320, 360, 375, 390, 430, 768 and 1280px.
-Live Vercel deployment, live Firebase email delivery and live Google Sheets
-reconciliation are NOT included and require owner credentials.
+- Reuses pending email-verification challenges across password retries and browser reloads.
+- Stops automatic duplicate Firebase email-link emails.
+- Disables Resend after auth/quota-exceeded.
+- Explains the 5/day Spark email-link limit and Blaze option.
+- Keeps password, mailbox-link, matching challenge/account, and server-side password confirmation checks.

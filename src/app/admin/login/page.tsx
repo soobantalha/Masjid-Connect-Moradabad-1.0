@@ -23,13 +23,24 @@ export default function AdminLogin() {
   const [deviceChallenge, setDeviceChallenge] = useState("");
   const [accountVerificationEmail, setAccountVerificationEmail] = useState("");
   const [passwordConfirmationRequired, setPasswordConfirmationRequired] = useState(false);
+  const [quotaNoticeVisible, setQuotaNoticeVisible] = useState(false);
 
   useEffect(() => {
+    try {
+      const saved = JSON.parse(window.localStorage.getItem("mcm-admin-pending-challenge") ?? "{}") as { email?: unknown; challenge?: unknown };
+      if (typeof saved.email === "string" && typeof saved.challenge === "string" && /^[a-f0-9]{48}$/.test(saved.challenge)) {
+        setDeviceEmail(saved.email);
+        setDeviceChallenge(saved.challenge);
+        setDevicePending(true);
+        setNotice("Continue your existing secure email verification. No new email will be sent automatically.");
+      }
+    } catch { /* Ignore unavailable or malformed browser storage. */ }
     const params = new URLSearchParams(window.location.search);
     if (params.has("denied")) setError("This account does not have active administrator or team access.");
     if (params.has("deviceVerified")) setNotice("Email verified. Enter your administrator password to complete secure sign-in.");
     const verifiedChallenge = params.get("verifiedChallenge");
     if (verifiedChallenge && /^[a-f0-9]{48}$/.test(verifiedChallenge)) {
+      try { window.localStorage.removeItem("mcm-admin-pending-challenge"); } catch { /* Ignore storage restrictions. */ }
       setDeviceChallenge(verifiedChallenge);
       setDevicePending(true);
       setPasswordConfirmationRequired(true);
@@ -50,6 +61,7 @@ export default function AdminLogin() {
       body: JSON.stringify({
         idToken: await user.getIdToken(true),
         deviceId: adminDeviceId(),
+        ...(!verifiedChallenge && deviceChallenge ? { pendingChallengeId: deviceChallenge } : {}),
         ...(verifiedChallenge ? { loginChallengeId: verifiedChallenge, confirmationPassword: password } : {}),
       }),
     });
@@ -70,21 +82,29 @@ export default function AdminLogin() {
     }
     if (response.status === 403 && result.deviceVerificationRequired && typeof result.verificationId === "string") {
       setDevicePending(true);
-      setPasswordConfirmationRequired(false);
       const destination = typeof result.email === "string" ? result.email : user.email ?? "";
       setDeviceEmail(destination);
       setDeviceChallenge(result.verificationId);
       setAccountVerificationEmail("");
-      if (sendVerification) {
+      try {
+        window.localStorage.setItem("mcm-admin-pending-challenge", JSON.stringify({ email: destination, challenge: result.verificationId }));
+      } catch { /* The in-memory challenge remains usable. */ }
+      if (result.challengeStatus === "verified") {
+        setPasswordConfirmationRequired(true);
+        setNotice("Email already verified. Confirm your password to open the secure workspace; no new email is needed.");
+      } else if (sendVerification && !result.reusedPendingChallenge) {
         try {
           await sendAdminEmailLink(destination, result.verificationId);
           setNotice(`Password accepted. We sent a secure sign-in link to ${destination}. Open it to verify your mailbox.`);
         } catch (cause) {
-          setError(authErrorMessage(cause, "The verification email could not be sent."));
+          const message = authErrorMessage(cause, "The verification email could not be sent.");
+          setError(message);
+          if (/quota/i.test(message)) setQuotaNoticeVisible(true);
           setNotice("Password accepted. The secure sign-in email still needs to be sent.");
         }
       } else {
-        setNotice("Open the secure email link to continue this Super Admin sign-in.");
+        setPasswordConfirmationRequired(false);
+        setNotice("Use the secure email link already sent to your administrator inbox. No new email has been sent.");
       }
       return false;
     }
@@ -120,7 +140,9 @@ export default function AdminLogin() {
       await sendAdminEmailLink(deviceEmail, deviceChallenge);
       setNotice(`A fresh secure sign-in link was sent to ${deviceEmail}. Open it to verify your mailbox.`);
     } catch (cause) {
-      setError(authErrorMessage(cause, "The verification email could not be sent."));
+      const message = authErrorMessage(cause, "The verification email could not be sent.");
+      setError(message);
+      if (/quota/i.test(message)) setQuotaNoticeVisible(true);
     } finally {
       setBusy(false);
     }
@@ -136,7 +158,9 @@ export default function AdminLogin() {
         ? "This account is already email-verified. Sign in again to continue."
         : `Account verification email sent to ${destination}. Open it, verify the account, then sign in again.`);
     } catch (cause) {
-      setError(authErrorMessage(cause, "The account verification email could not be sent."));
+      const message = authErrorMessage(cause, "The account verification email could not be sent.");
+      setError(message);
+      if (/quota/i.test(message)) setQuotaNoticeVisible(true);
     } finally {
       setBusy(false);
     }
@@ -185,6 +209,7 @@ export default function AdminLogin() {
     {!isFirebaseConfigured && <div className="mt-6 flex gap-2 rounded-2xl border border-amber-500/25 bg-amber-50 p-4 text-xs leading-5 text-amber-950"><CircleAlert size={16} className="mt-0.5 shrink-0" /><p>Firebase is not configured. Add the required public Firebase environment values and redeploy to enable administrator authentication.</p></div>}
     {error && <div className="mt-5 flex min-w-0 max-w-full gap-2 overflow-hidden rounded-xl border border-rose-500/20 bg-rose-50 p-3 text-xs leading-5 text-rose-800"><CircleAlert size={15} className="mt-0.5 shrink-0" /><span className="min-w-0 break-words">{error}</span></div>}
     {notice && <div className="mt-5 min-w-0 max-w-full break-words rounded-xl border border-emerald-600/20 bg-emerald-50 p-3 text-xs leading-5 text-emerald-900">{notice}</div>}
+    {quotaNoticeVisible && <div className="mt-5 rounded-xl border border-amber-500/30 bg-amber-50 p-4 text-xs leading-6 text-amber-950"><b>Firebase email quota exhausted.</b><br />Do not keep pressing Resend. On the free Spark plan, Firebase allows only <b>5 email-link sign-in emails per project each day</b>. Use an already-delivered link below, wait for the daily reset, or upgrade this Firebase project to Blaze for up to 25,000 email-link emails/day. Your existing challenge is preserved in this browser.</div>}
     {accountVerificationEmail && !devicePending && <div className="mt-7 min-w-0 max-w-full overflow-hidden rounded-[26px] border border-amber-500/25 bg-amber-50 p-5"><p className="text-sm font-bold text-amber-950">Verify the administrator account email</p><p className="mt-2 break-words text-xs leading-6 text-amber-900">Firebase has not verified <b className="break-all">{accountVerificationEmail}</b> yet. Send the account verification email, open it, then sign in again to receive the secure sign-in link.</p><button type="button" onClick={sendAccountVerification} disabled={busy} className="primary-button mt-4 w-full">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldCheck size={16} />}Send account verification email</button></div>}
     {devicePending ? <div className="mt-7 min-w-0 max-w-full overflow-hidden rounded-[26px] border border-champagne/30 bg-champagne/10 p-5"><div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-emerald-950 text-champagne"><ShieldCheck size={20} /></span><div><p className="text-sm font-bold">{passwordConfirmationRequired ? "Complete verified sign-in" : "Verify this Super Admin sign-in"}</p><p className="mt-1 min-w-0 break-all text-xs text-slate-500">{deviceEmail || email}</p></div></div><p className="mt-4 text-xs leading-6 text-slate-600">{passwordConfirmationRequired ? "Your email step is complete. Enter the administrator email and password again; the server verifies both before issuing a session." : "For Super Admin protection, every session requires a verified email step after your password. Open the message on this device, then return here to continue."}</p>{passwordConfirmationRequired && <div className="mt-4 space-y-3"><label><span className="label">Administrator email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field min-w-0 max-w-full" autoComplete="username" required /></label><label><span className="label">Password</span><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="field min-w-0 max-w-full" autoComplete="current-password" required /></label><button onClick={async () => {
       if (!auth) return setError("Firebase Authentication is not configured.");
@@ -192,10 +217,14 @@ export default function AdminLogin() {
       try {
         const credential = await signInWithEmailAndPassword(auth, email, password);
         const complete = await startAdminSession(credential.user, false, deviceChallenge);
-        if (complete) { router.replace("/admin"); router.refresh(); }
+        if (complete) {
+          window.localStorage.removeItem("mcm-admin-pending-challenge");
+          router.replace("/admin");
+          router.refresh();
+        }
       } catch (cause) { setError(authErrorMessage(cause, "Secure sign-in could not be completed.")); }
       finally { setBusy(false); }
-    }} disabled={busy || !email || !password} className="primary-button w-full">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <LockKeyhole size={16} />}Open secure workspace</button></div>}<div className="mt-5 flex flex-col gap-3">{!passwordConfirmationRequired && <button onClick={retryDeviceVerification} disabled={busy} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldCheck size={16} />}I’ve opened the email link</button>}{!passwordConfirmationRequired && <button onClick={resendDeviceVerification} disabled={busy || !deviceChallenge} className="secondary-button">Resend verification email</button>}<button onClick={async () => { await clearAdminSession(); if (auth) await signOut(auth); setDevicePending(false); setPasswordConfirmationRequired(false); setNotice(""); }} className="text-xs font-semibold text-slate-500">Use another account</button></div></div> : <>
+    }} disabled={busy || !email || !password} className="primary-button w-full">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <LockKeyhole size={16} />}Open secure workspace</button></div>}<div className="mt-5 flex flex-col gap-3">{!passwordConfirmationRequired && <button onClick={retryDeviceVerification} disabled={busy} className="primary-button">{busy ? <LoaderCircle size={16} className="animate-spin" /> : <ShieldCheck size={16} />}I’ve opened the email link</button>}{!passwordConfirmationRequired && <button onClick={resendDeviceVerification} disabled={busy || !deviceChallenge || quotaNoticeVisible} className="secondary-button">Resend verification email</button>}<button onClick={async () => { await clearAdminSession(); if (auth) await signOut(auth); setDevicePending(false); setPasswordConfirmationRequired(false); setNotice(""); }} className="text-xs font-semibold text-slate-500">Use another account</button></div></div> : <>
     <button type="button" onClick={googleSignIn} disabled={busy || !isFirebaseConfigured} className="secondary-button mt-7 w-full"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-sm font-bold text-emerald-950 shadow-sm">G</span>Continue with Google</button>
     <div className="my-5 flex items-center gap-3"><span className="h-px flex-1 bg-slate-200" /><span className="text-[9px] font-bold uppercase tracking-widest text-slate-400">or use email</span><span className="h-px flex-1 bg-slate-200" /></div>
     <form onSubmit={submit} className="space-y-5"><label><span className="label">Administrator email</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className="field min-w-0 max-w-full" autoComplete="username" required autoFocus /></label><label><span className="label">Password</span><span className="relative block"><input type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} className="field min-w-0 max-w-full !pr-12" autoComplete="current-password" required /><button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-2 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center text-slate-400" aria-label="Toggle password visibility">{showPassword ? <EyeOff size={16} /> : <Eye size={16} />}</button></span></label><div className="flex justify-end"><button type="button" onClick={resetPassword} disabled={busy} className="inline-flex min-h-11 items-center text-[13px] font-bold text-emerald-800 dark:text-champagne">Forgot password?</button></div><button disabled={busy} className="primary-button w-full">{busy ? <LoaderCircle size={17} className="animate-spin" /> : <LockKeyhole size={16} />}Sign in securely</button></form>

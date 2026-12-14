@@ -145,7 +145,7 @@ export function authErrorMessage(cause: unknown, fallback = "Authentication fail
     "auth/missing-continue-uri": "The email-link return address is missing. Set NEXT_PUBLIC_SITE_URL to the deployed website URL and redeploy.",
     "auth/invalid-api-key": "The Firebase web API key is invalid. Check NEXT_PUBLIC_FIREBASE_API_KEY and redeploy.",
     "auth/app-not-authorized": "This website is not authorised to use the Firebase project. Check the Firebase web app configuration and authorised domains.",
-    "auth/quota-exceeded": "Firebase’s email quota has been exceeded. Wait for the quota to reset or review Firebase Authentication email usage.",
+    "auth/quota-exceeded": "Firebase email-link quota exceeded. Free Spark projects allow only 5 email-link sign-in emails/day. Use the already-sent link, wait for the daily reset, or upgrade the Firebase project to Blaze. Pressing Resend will not work today.",
     "auth/missing-email": "Enter the administrator email address before requesting the verification email.",
     "auth/invalid-dynamic-link-domain": "The email-link domain is not authorised for this Firebase project. Check Firebase Authentication → Settings → Authorized domains.",
     "auth/admin-restricted-operation": "Firebase blocked this email operation. Check that Email link sign-in is enabled and this domain is authorised.",

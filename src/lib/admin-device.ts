@@ -131,6 +131,28 @@ export async function createAdminLoginChallenge(
 }
 
 /**
+ * Returns a still-usable login challenge previously issued to this exact
+ * administrator/device. Reusing it avoids sending a new Firebase email every
+ * time the administrator retries the password or reloads the sign-in page.
+ */
+export async function reusableAdminLoginChallenge(
+  db: Db,
+  input: { uid: string; email: string; deviceId: string; challenge: string },
+): Promise<{ verificationId: string; email: string; status: "pending" | "verified" } | null> {
+  if (!/^[a-f0-9]{48}$/.test(input.challenge)) return null;
+  const ref = db.collection(ADMIN_DEVICE_CHALLENGE_COLLECTION).doc(input.challenge);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+  const data = snap.data()!;
+  const expiresAt = data.expiresAt?.toDate?.()?.getTime?.() ?? 0;
+  if (data.kind !== "login" || expiresAt <= Date.now()) return null;
+  if (data.uid !== input.uid || data.deviceId !== input.deviceId) return null;
+  if (typeof data.email !== "string" || data.email.trim().toLowerCase() !== input.email.trim().toLowerCase()) return null;
+  if (data.status !== "pending" && data.status !== "verified") return null;
+  return { verificationId: input.challenge, email: data.email, status: data.status };
+}
+
+/**
  * Validates and consumes the email challenge after the second password check.
  * Challenges are single-use and short-lived, so a copied link cannot be reused.
  */

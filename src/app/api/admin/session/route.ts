@@ -8,7 +8,7 @@ import { isTrustedMutation, jsonResponse, readJsonBody, sessionCookieOptions } f
 import { sessionRequestSchema } from "@/lib/schemas";
 import { resolveAdminIdentity } from "@/lib/admin-access";
 import { FieldValue } from "firebase-admin/firestore";
-import { consumeAdminLoginChallenge, createAdminLoginChallenge } from "@/lib/admin-device";
+import { consumeAdminLoginChallenge, createAdminLoginChallenge, reusableAdminLoginChallenge } from "@/lib/admin-device";
 import { syncAdminTeamMemberDirect } from "@/lib/google-sheets";
 import { verifyAdminPassword } from "@/lib/admin-password";
 
@@ -74,9 +74,18 @@ export async function POST(request: Request) {
       // A trusted device is remembered only after this email step; it never
       // replaces email verification on subsequent sign-ins.
       if (!body.data.loginChallengeId) {
-        const challenge = await createAdminLoginChallenge(db, {
+        const email = user.email ?? identity.email;
+        const reusable = body.data.pendingChallengeId
+          ? await reusableAdminLoginChallenge(db, {
+              uid: user.uid,
+              email,
+              deviceId: body.data.deviceId,
+              challenge: body.data.pendingChallengeId,
+            })
+          : null;
+        const challenge = reusable ?? await createAdminLoginChallenge(db, {
           uid: user.uid,
-          email: user.email ?? identity.email,
+          email,
           deviceId: body.data.deviceId,
         });
         return jsonResponse({
@@ -85,6 +94,8 @@ export async function POST(request: Request) {
           emailVerificationRequired: true,
           verificationId: challenge.verificationId,
           email: challenge.email,
+          challengeStatus: reusable?.status ?? "pending",
+          reusedPendingChallenge: Boolean(reusable),
         }, { status: 403 });
       }
 

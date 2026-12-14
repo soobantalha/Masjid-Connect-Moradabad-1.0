@@ -116,6 +116,7 @@ export const sessionRequestSchema = z.object({
   deviceId: z.string().trim().min(16).max(128).optional(),
   confirmationPassword: z.string().min(1).max(256).optional(),
   loginChallengeId: z.string().trim().regex(/^[a-f0-9]{48}$/).optional(),
+  pendingChallengeId: z.string().trim().regex(/^[a-f0-9]{48}$/).optional(),
 }).strict();
 
 export const adminDeviceChallengeSchema = z.object({
