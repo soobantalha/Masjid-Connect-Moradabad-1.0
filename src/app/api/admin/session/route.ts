@@ -37,8 +37,15 @@ export async function POST(request: Request) {
   try {
     const decoded = await auth.verifyIdToken(body.data.idToken, true);
     const user = await auth.getUser(decoded.uid);
-    if (user.disabled || !user.emailVerified) {
-      return jsonResponse({ error: "A verified, active administrator email is required." }, { status: 403 });
+    if (user.disabled) {
+      return jsonResponse({ error: "This administrator account is disabled." }, { status: 403 });
+    }
+    if (!user.emailVerified) {
+      return jsonResponse({
+        error: "Your administrator email is not verified yet. Send the account verification email, open it, then sign in again.",
+        accountEmailVerificationRequired: true,
+        email: user.email ?? "",
+      }, { status: 403 });
     }
     const db = getFirebaseAdminDb();
     if (!db) return jsonResponse({ error: "Server-side administrator verification is not configured." }, { status: 503 });
@@ -73,7 +80,7 @@ export async function POST(request: Request) {
           deviceId: body.data.deviceId,
         });
         return jsonResponse({
-          error: "Password accepted. We sent a verification email to your administrator address. Open it to continue this sign-in.",
+          error: "Password accepted. Open the secure sign-in link sent to your administrator email to continue.",
           deviceVerificationRequired: true,
           emailVerificationRequired: true,
           verificationId: challenge.verificationId,

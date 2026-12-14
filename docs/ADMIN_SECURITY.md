@@ -11,8 +11,20 @@ A previously verified Firebase account is not enough for factor 2. The server ac
 
 1. In **Firebase Console → Authentication → Sign-in method**, enable **Email/Password** and enable **Email link (passwordless sign-in)** for the same provider.
 2. In **Authentication → Settings → Authorized domains**, include the production website domain and the Vercel preview domain used for testing.
-3. Create the owner Email/Password user and verify its email. Run the existing admin bootstrap so the account has the `superAdmin` custom claim.
+3. Create the owner Email/Password user and verify its email. If the account is not verified, `/admin/login` now shows **Send account verification email** after the password step. Run the existing admin bootstrap so the account has the `superAdmin` custom claim.
 4. Keep `NEXT_PUBLIC_FIREBASE_*` values configured on the website. No email-provider API key is required because Firebase sends the email-link message.
 5. Sign in at `/admin/login`, open the fresh email link, then enter the password again. The email link may be opened on another device; the original sign-in tab can also continue after the mailbox step.
 
 Do not disable the email-link provider after setup. If sign-in reports `auth/operation-not-allowed`, enable it in Firebase and retry. Do not replace this with a client-only “email verified” boolean or a reusable device flag.
+
+## If the administrator email does not arrive
+
+The second factor is a **secure email link**, not a numeric code. The browser sends it through the Firebase client SDK; the server does not have an email-provider integration. Check the following in order:
+
+1. Confirm the owner's Firebase Authentication user exists and is not disabled. If its `emailVerified` value is false, use the new **Send account verification email** panel, verify the account, then sign in again.
+2. In **Authentication → Sign-in method → Email/Password**, confirm both **Email/Password** and **Email link (passwordless sign-in)** are enabled.
+3. In **Authentication → Settings → Authorized domains**, add the exact production domain. Also add each Vercel preview domain that will be used for testing. The email link returns to the origin that started sign-in.
+4. Check spam/junk, mailbox filtering and Firebase Authentication email quota. Use **Resend verification email** after correcting a Firebase setting.
+5. Check `NEXT_PUBLIC_FIREBASE_*` values in Vercel and redeploy after changes. A stale or missing `NEXT_PUBLIC_FIREBASE_API_KEY` or wrong auth domain prevents delivery.
+
+The login page now surfaces actionable Firebase configuration errors instead of silently leaving the administrator at a dead end. `Send account verification email` fixes the owner's unverified account; `Resend verification email` retries the separate per-session email-link challenge. Actual inbox delivery still requires the owner's Firebase project configuration and cannot be verified from source code alone.

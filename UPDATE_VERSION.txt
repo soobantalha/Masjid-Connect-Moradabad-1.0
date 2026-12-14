@@ -1,18 +1,23 @@
-MASJID CONNECT — NOOR / OVT / IST UPDATE
-Built: 2026-12-13 17:46:34 IST
+MASJID CONNECT — SUPER ADMIN EMAIL + LOGIN OVERFLOW FIX
+Built: 2026-12-09
 
 This is the NEW package. Do not use an older ZIP downloaded earlier.
 
-Included changes:
-- New Sooban Talha founder message
-- High-contrast premium mosque cards and profiles
-- Official public contact (OVT) display
-- Favourite-first Daily Schedule with accurate fallback
-- Moradabad Next Event / next Namaz start time
-- Latest city event card hidden when no event exists
-- User and manager guided demos
-- 24-tab Apps Script setup with IST timestamp conversion
-- Urdu/Arabic coverage for new public copy
+New in this package:
+- Fixed the Super Admin unverified-account dead end: an actionable
+  "Send account verification email" step now appears when Firebase requires it.
+- Email-link send failures now show actionable Firebase configuration errors
+  and a "Resend verification email" action.
+- Added guidance for email-link provider, authorised-domain, API-key, quota,
+  dynamic-link-domain and expired/used-link failures.
+- Fixed mobile/desktop login and email-verification layout overflow, including
+  long email addresses, errors, notices and the email challenge.
+- Preserved all Noor / OVT / IST features from the 2026-12-13 package:
+  founder message, premium mosque cards, OVT public contact, favourite-first
+  schedule, Moradabad next Namaz, latest city event, demos and 24-tab IST
+  Apps Script setup.
 
 Verification: TypeScript passed; 111 tests passed; production build passed.
-Live Vercel deployment and live Google Sheets reconciliation are NOT included.
+Chromium auth layout checks passed at 320, 360, 375, 390, 430, 768 and 1280px.
+Live Vercel deployment, live Firebase email delivery and live Google Sheets
+reconciliation are NOT included and require owner credentials.

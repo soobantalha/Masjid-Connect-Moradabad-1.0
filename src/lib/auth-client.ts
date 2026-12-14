@@ -58,6 +58,12 @@ const ADMIN_EMAIL_LINK_KEY = "mcm-admin-email-link-v1";
 export async function sendAdminEmailLink(email: string, challenge: string) {
   if (typeof window === "undefined") throw new Error("Email verification must be started in the browser.");
   const cleanEmail = email.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error("A valid administrator email is required before the verification email can be sent.");
+  }
+  if (!/^[a-f0-9]{48}$/.test(challenge)) {
+    throw new Error("The sign-in verification challenge is invalid. Sign in again to request a fresh email.");
+  }
   const url = `${window.location.origin}/admin/verify-device?challenge=${encodeURIComponent(challenge)}`;
   await sendSignInLinkToEmail(requireAuth(), cleanEmail, {
     url,
@@ -132,8 +138,19 @@ export function authErrorMessage(cause: unknown, fallback = "Authentication fail
     "auth/popup-blocked": "Your browser blocked the Google sign-in popup. Allow popups and try again.",
     "auth/cancelled-popup-request": "Google sign-in was cancelled.",
     "auth/account-exists-with-different-credential": "This email already uses a different sign-in method. Sign in with email and password.",
-    "auth/operation-not-allowed": "This sign-in provider is not enabled in Firebase Authentication.",
-    "auth/unauthorized-domain": "This website domain is not authorised in Firebase Authentication.",
+    "auth/operation-not-allowed": "Email-link sign-in is not enabled. In Firebase Authentication → Sign-in method, enable Email/Password and Email link (passwordless sign-in).",
+    "auth/unauthorized-domain": "This website domain is not authorised in Firebase Authentication. Add the exact domain under Authentication → Settings → Authorized domains.",
+    "auth/unauthorized-continue-uri": "The email-link return domain is not authorised. Add this exact website domain under Firebase Authentication → Settings → Authorized domains, then send the email again.",
+    "auth/invalid-continue-uri": "The email-link return address is invalid. Check the deployed website domain and NEXT_PUBLIC_SITE_URL.",
+    "auth/missing-continue-uri": "The email-link return address is missing. Set NEXT_PUBLIC_SITE_URL to the deployed website URL and redeploy.",
+    "auth/invalid-api-key": "The Firebase web API key is invalid. Check NEXT_PUBLIC_FIREBASE_API_KEY and redeploy.",
+    "auth/app-not-authorized": "This website is not authorised to use the Firebase project. Check the Firebase web app configuration and authorised domains.",
+    "auth/quota-exceeded": "Firebase’s email quota has been exceeded. Wait for the quota to reset or review Firebase Authentication email usage.",
+    "auth/missing-email": "Enter the administrator email address before requesting the verification email.",
+    "auth/invalid-dynamic-link-domain": "The email-link domain is not authorised for this Firebase project. Check Firebase Authentication → Settings → Authorized domains.",
+    "auth/admin-restricted-operation": "Firebase blocked this email operation. Check that Email link sign-in is enabled and this domain is authorised.",
+    "auth/expired-action-code": "This email link has expired. Request a new email and open the newest link.",
+    "auth/invalid-action-code": "This email link is invalid or has already been used. Request a new email.",
     "permission-denied": "Firestore permission denied. Deploy the project Firestore rules, then try again.",
     "unauthenticated": "Your sign-in session has expired. Sign in again.",
     "unavailable": "Firestore is temporarily unavailable. Check your connection and try again.",
@@ -164,4 +181,22 @@ export async function fetchZimmedarAccount(user: User) {
     request: ZimmedarAccountRecord;
     emailVerified: boolean;
   };
+}
+
+/**
+ * Sends a Firebase account-verification email to the currently signed-in
+ * administrator. A fresh email-link challenge cannot be issued until the
+ * owner's Firebase Auth account itself is verified.
+ */
+export async function sendAccountEmailVerification(email: string) {
+  const current = requireAuth().currentUser;
+  if (!current) {
+    throw new Error("Your sign-in session expired. Enter the administrator email and password, then request account verification again.");
+  }
+  if (current.email?.trim().toLowerCase() !== email.trim().toLowerCase()) {
+    throw new Error("The signed-in account does not match the administrator email.");
+  }
+  if (current.emailVerified) return "already-verified" as const;
+  await sendEmailVerification(current);
+  return "sent" as const;
 }

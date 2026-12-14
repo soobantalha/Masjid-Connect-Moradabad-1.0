@@ -102,10 +102,15 @@ describe("server-side session security", () => {
     expect(mocks.createSessionCookie).not.toHaveBeenCalled();
   });
 
-  it("denies a Super Admin claim when the email is not verified", async () => {
-    mocks.getUser.mockResolvedValue({ uid: "u1", disabled: false, emailVerified: false, customClaims: { role: "superAdmin" } });
+  it("returns an actionable account-verification step when the Super Admin email is not verified", async () => {
+    mocks.getUser.mockResolvedValue({ uid: "u1", email: "admin@example.com", disabled: false, emailVerified: false, customClaims: { role: "superAdmin" } });
     const response = await adminSessionPOST(request({ idToken: "test-id-token-1234567890" }));
     expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      accountEmailVerificationRequired: true,
+      email: "admin@example.com",
+    });
+    expect(mocks.createAdminLoginChallenge).not.toHaveBeenCalled();
   });
 
   it("requires a fresh email verification before issuing a Super Admin cookie", async () => {

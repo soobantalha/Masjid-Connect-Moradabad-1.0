@@ -1,10 +1,17 @@
 # Development Progress — Masjid Connect Moradabad V1.0
 
 **Product:** Masjid Connect Moradabad  
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-09
 
 > The first revision section below is the current architecture and verification state. Older sections are retained as historical implementation/deployment notes; where they describe optional visitor profiles or approval-before-Sheets writes, the newer section supersedes them.
 
+
+## Super Admin email verification and responsive sign-in repair (2026-12-09)
+
+- The owner account now gets a clear recovery path when Firebase reports `emailVerified: false`: `/api/admin/session` returns `accountEmailVerificationRequired`, and `/admin/login` offers **Send account verification email** instead of stopping at a generic verified-account error. After that account-level verification, the separate per-session email-link challenge is sent.
+- Email-link send failures are now caught in the sign-in flow, shown with actionable Firebase errors, and can be retried with **Resend verification email**. Added guidance for email-link provider, authorised-domain, API-key, quota, invalid/expired action-code and dynamic-link-domain failures. The server no longer claims an email was sent; delivery occurs in the browser through Firebase.
+- Repaired mobile/desktop overflow hardening on `/admin/login` and `/admin/verify-device`: bounded grid/flex children, `min-w-0`, `max-w-full`, horizontal clipping, wrapped long email/error/notice text and full-width long buttons/fields. The email address and 48-character challenge remain readable without widening the viewport.
+- Verification: TypeScript passed; all **111 tests across 24 files** passed; production Next.js build passed. Real-production Chromium checks at 320, 360, 375, 390, 430, 768 and 1280px found no horizontal overflow or page errors on both auth screens, including injected long-email/account-pending/device-pending states. Actual inbox delivery remains owner-Firebase dependent; see `docs/ADMIN_SECURITY.md` for the required provider/domain/account checks.
 
 ## Founder, public-contact and high-contrast public UI (2026-12-13)
 
